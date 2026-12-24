@@ -83,7 +83,9 @@
 
     const candleRange = last.high - last.low;
     const candleBody = Math.abs(last.close - last.open);
-    const minimumBody = averageRange * 0.25;
+
+    // Filtro de movimento ajustado: anteriormente era 25%.
+    const minimumBody = averageRange * 0.15;
     const minimumTrend = averageRange * 0.08;
 
     const trendUp = ema9 > ema21;
