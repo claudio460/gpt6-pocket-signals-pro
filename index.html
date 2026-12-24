@@ -113,6 +113,10 @@ async function loadPermanentHistory(){
    date.textContent=formatDate(item.data_utc);
    div.appendChild(date);
 
+   const motor=document.createElement("div");
+   motor.textContent="Motor: "+(item.motor||"Motor anterior");
+   div.appendChild(motor);
+
    const details=document.createElement("div");
    details.textContent=
     "Sinal: "+(item.sinal||"—")+
