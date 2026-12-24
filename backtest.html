@@ -45,7 +45,7 @@ async function runTest(){
  let out=document.getElementById("resultado");
  out.textContent="A obter dados...";
  try{
-  let res=await fetch("https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=1000");
+  let res=await fetch("https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=5000");
   if(!res.ok)throw Error("HTTP "+res.status);
   let d=await res.json(),bars=d.bars||d;
   if(!Array.isArray(bars)||bars.length<61)throw Error("Dados insuficientes");
