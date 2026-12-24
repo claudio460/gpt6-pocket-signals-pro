@@ -1,0 +1,122 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GPT-6 M1 Backtest</title>
+<style>
+body{background:#0b1220;color:white;font-family:Arial;padding:18px}
+.card{background:#19243a;padding:16px;margin:12px 0;border-radius:12px}
+h2{color:#38d9a9}
+button{width:100%;padding:15px;background:#38d9a9;border:0;border-radius:9px;font-weight:bold}
+.big{font-size:30px;font-weight:bold}
+</style>
+</head>
+<body>
+<h2>GPT-6 POCKET SIGNALS PRO</h2>
+<p>TESTE HISTÓRICO M1 — EUR/USD FOREX</p>
+
+<div class="card">
+<button onclick="testar()">INICIAR BACKTEST</button>
+<p id="status">Aguardando teste.</p>
+</div>
+
+<div class="card">
+<p>Total de sinais: <b id="total">—</b></p>
+<p>CALL: <b id="calls">—</b></p>
+<p>PUT: <b id="puts">—</b></p>
+<p>Acertos: <b id="wins">—</b></p>
+<p>Erros: <b id="losses">—</b></p>
+<p>Empates: <b id="ties">—</b></p>
+<p>Taxa de acerto: <b id="rate">—</b></p>
+</div>
+
+<script>
+const API="https://biquote.io/api";
+
+function ema(a,p){
+ let k=2/(p+1),r=a[0];
+ for(let i=1;i<a.length;i++)r=a[i]*k+r*(1-k);
+ return r;
+}
+
+function rsi(a){
+ let g=0,l=0;
+ for(let i=a.length-14;i<a.length;i++){
+  let d=a[i]-a[i-1];
+  if(d>0)g+=d;else l-=d;
+ }
+ if(l===0)return 100;
+ return 100-100/(1+g/l);
+}
+
+function signal(c){
+ let x=c.map(v=>Number(v.close));
+ let e9=ema(x.slice(-40),9);
+ let e21=ema(x.slice(-60),21);
+ let last=c[c.length-1],prev=c[c.length-2];
+ let r=rsi(x),s=0;
+ if(e9>e21)s+=2;else if(e9<e21)s-=2;
+ if(last.close>last.open)s++;
+ else if(last.close<last.open)s--;
+ if(last.close>prev.close)s++;
+ else if(last.close<prev.close)s--;
+ if(r>=52&&r<=68)s+=2;
+ else if(r>=32&&r<=48)s-=2;
+ if(s>=4)return "CALL";
+ if(s<=-4)return "PUT";
+ return "AGUARDAR";
+}
+
+async function testar(){
+ const status=document.getElementById("status");
+ status.textContent="A obter dados históricos...";
+ try{
+  const response=await fetch(API+"/EURUSD/ohlc?interval=1m&limit=1000",{cache:"no-store"});
+  if(!response.ok)throw Error("Erro API: "+response.status);
+  const data=await response.json();
+  const raw=Array.isArray(data.bars)?data.bars:[];
+  const bars=raw.filter(v=>!v.isOpen&&
+   [v.open,v.high,v.low,v.close].every(n=>Number.isFinite(Number(n)))
+  ).map(v=>({
+   open:Number(v.open),high:Number(v.high),
+   low:Number(v.low),close:Number(v.close)
+  }));
+  if(bars.length<100)throw Error("Dados insuficientes.");
+
+  let calls=0,puts=0,wins=0,losses=0,ties=0;
+  for(let i=60;i<bars.length-1;i++){
+   let s=signal(bars.slice(i-60,i));
+   let next=bars[i+1];
+   if(s==="CALL"){
+    calls++;
+    if(next.close>next.open)wins++;
+    else if(next.close<next.open)losses++;
+    else ties++;
+   }
+   if(s==="PUT"){
+    puts++;
+    if(next.close<next.open)wins++;
+    else if(next.close>next.open)losses++;
+    else ties++;
+   }
+  }
+  let total=calls+puts;
+  let rate=total?100*wins/(wins+losses):0;
+  document.getElementById("total").textContent=total;
+  document.getElementById("calls").textContent=calls;
+  document.getElementById("puts").textContent=puts;
+  document.getElementById("wins").textContent=wins;
+  document.getElementById("losses").textContent=losses;
+  document.getElementById("ties").textContent=ties;
+  document.getElementById("rate").textContent=
+   (wins+losses?rate.toFixed(2)+"%":"Sem resultados");
+  status.textContent="Teste concluído. Velas analisadas: "+bars.length;
+ }catch(e){
+  status.textContent="ERRO: "+e.message;
+ }
+}
+</script>
+</body>
+</html>
