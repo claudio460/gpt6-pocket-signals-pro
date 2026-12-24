@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-6 Pocket Signals PRO</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090e19;color:white;font-family:Arial,sans-serif;padding:20px}
+header{text-align:center;padding:20px}
+h1{color:#38d9a9;font-size:25px}
+.card{background:#151e30;padding:20px;border-radius:15px;margin:15px 0}
+button{width:100%;padding:16px;border:0;border-radius:10px;background:#38d9a9;color:#07130f;font-size:17px;font-weight:bold}
+.signal{text-align:center;font-size:30px;font-weight:bold;margin:20px}
+small{color:#aab5c8}
+</style>
+</head>
+<body>
+<header>
+<h1>GPT-6 POCKET SIGNALS PRO</h1>
+<p>Inteligência artificial para trading</p>
+</header>
+<div class="card">
+<h3>Ativo selecionado</h3>
+<p>EUR/USD OTC</p>
+<h3>Expiração</h3>
+<p>1 minuto</p>
+</div>
+<div class="card">
+<h3>Central de sinais</h3>
+<div class="signal" id="signal">AGUARDANDO</div>
+<p id="status">Aguardando ligação aos dados do mercado.</p>
+<button onclick="analyze()">ANALISAR MERCADO</button>
+</div>
+<div class="card">
+<h3>Histórico</h3>
+<div id="history">Nenhum sinal disponível.</div>
+</div>
+<small>Os sinais só serão apresentados quando existir uma fonte de cotações válida. Não executa operações.</small>
+<script>
+function analyze(){
+document.getElementById("signal").textContent="SEM DADOS";
+document.getElementById("status").textContent="Ligue uma fonte de cotações OTC antes de gerar sinais.";
+}
+</script>
+</body>
+</html>
