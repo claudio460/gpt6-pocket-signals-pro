@@ -10,12 +10,11 @@ body{background:#0b1220;color:white;font-family:Arial;padding:18px}
 .card{background:#19243a;padding:16px;margin:12px 0;border-radius:12px}
 h2{color:#38d9a9}
 button{width:100%;padding:15px;background:#38d9a9;border:0;border-radius:9px;font-weight:bold}
-.big{font-size:30px;font-weight:bold}
 </style>
 </head>
 <body>
 <h2>GPT-6 POCKET SIGNALS PRO</h2>
-<p>TESTE HISTÓRICO M1 — EUR/USD FOREX</p>
+<p>BACKTEST M1 — EUR/USD FOREX</p>
 
 <div class="card">
 <button onclick="testar()">INICIAR BACKTEST</button>
@@ -23,6 +22,7 @@ button{width:100%;padding:15px;background:#38d9a9;border:0;border-radius:9px;fon
 </div>
 
 <div class="card">
+<p>Velas fechadas: <b id="bars">—</b></p>
 <p>Total de sinais: <b id="total">—</b></p>
 <p>CALL: <b id="calls">—</b></p>
 <p>PUT: <b id="puts">—</b></p>
@@ -52,18 +52,25 @@ function rsi(a){
 }
 
 function signal(c){
- let x=c.map(v=>Number(v.close));
+ let x=c.map(v=>v.close);
  let e9=ema(x.slice(-40),9);
  let e21=ema(x.slice(-60),21);
- let last=c[c.length-1],prev=c[c.length-2];
+ let last=c[c.length-1];
+ let prev=c[c.length-2];
  let r=rsi(x),s=0;
- if(e9>e21)s+=2;else if(e9<e21)s-=2;
+
+ if(e9>e21)s+=2;
+ else if(e9<e21)s-=2;
+
  if(last.close>last.open)s++;
  else if(last.close<last.open)s--;
+
  if(last.close>prev.close)s++;
  else if(last.close<prev.close)s--;
+
  if(r>=52&&r<=68)s+=2;
  else if(r>=32&&r<=48)s-=2;
+
  if(s>=4)return "CALL";
  if(s<=-4)return "PUT";
  return "AGUARDAR";
@@ -71,30 +78,48 @@ function signal(c){
 
 async function testar(){
  const status=document.getElementById("status");
- status.textContent="A obter dados históricos...";
+ status.textContent="A obter dados...";
+
  try{
-  const response=await fetch(API+"/EURUSD/ohlc?interval=1m&limit=1000",{cache:"no-store"});
+  const response=await fetch(
+   API+"/EURUSD/ohlc?interval=1m&limit=1000",
+   {cache:"no-store"}
+  );
+
   if(!response.ok)throw Error("Erro API: "+response.status);
+
   const data=await response.json();
   const raw=Array.isArray(data.bars)?data.bars:[];
+
   const bars=raw.filter(v=>!v.isOpen&&
-   [v.open,v.high,v.low,v.close].every(n=>Number.isFinite(Number(n)))
+   [v.open,v.high,v.low,v.close].every(n=>
+    Number.isFinite(Number(n))
+   )
   ).map(v=>({
-   open:Number(v.open),high:Number(v.high),
-   low:Number(v.low),close:Number(v.close)
+   open:Number(v.open),
+   high:Number(v.high),
+   low:Number(v.low),
+   close:Number(v.close)
   }));
+
   if(bars.length<100)throw Error("Dados insuficientes.");
 
   let calls=0,puts=0,wins=0,losses=0,ties=0;
-  for(let i=60;i<bars.length-1;i++){
-   let s=signal(bars.slice(i-60,i));
-   let next=bars[i+1];
+
+  // O sinal usa 60 velas anteriores.
+  // O resultado é avaliado na vela imediatamente seguinte.
+  for(let i=60;i<bars.length;i++){
+   const history=bars.slice(i-60,i);
+   const next=bars[i];
+   const s=signal(history);
+
    if(s==="CALL"){
     calls++;
     if(next.close>next.open)wins++;
     else if(next.close<next.open)losses++;
     else ties++;
    }
+
    if(s==="PUT"){
     puts++;
     if(next.close<next.open)wins++;
@@ -102,8 +127,12 @@ async function testar(){
     else ties++;
    }
   }
-  let total=calls+puts;
-  let rate=total?100*wins/(wins+losses):0;
+
+  const total=calls+puts;
+  const decided=wins+losses;
+  const rate=decided?100*wins/decided:0;
+
+  document.getElementById("bars").textContent=bars.length;
   document.getElementById("total").textContent=total;
   document.getElementById("calls").textContent=calls;
   document.getElementById("puts").textContent=puts;
@@ -111,8 +140,10 @@ async function testar(){
   document.getElementById("losses").textContent=losses;
   document.getElementById("ties").textContent=ties;
   document.getElementById("rate").textContent=
-   (wins+losses?rate.toFixed(2)+"%":"Sem resultados");
-  status.textContent="Teste concluído. Velas analisadas: "+bars.length;
+   decided?rate.toFixed(2)+"%":"Sem resultados";
+
+  status.textContent="Teste concluído. Avaliação da vela imediatamente seguinte.";
+
  }catch(e){
   status.textContent="ERRO: "+e.message;
  }
