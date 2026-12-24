@@ -26,6 +26,7 @@ small{color:#aab5c8;line-height:1.6}
 <script src="signal-experimental.js"></script>
 </head>
 <body>
+
 <header>
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
 <p>EUR/USD Forex — M1</p>
@@ -59,10 +60,10 @@ small{color:#aab5c8;line-height:1.6}
 </div>
 
 <div class="card">
-<h3>Estatísticas dos sinais guardados</h3>
+<h3>Desempenho dos motores</h3>
 <p id="statsStatus">A carregar estatísticas...</p>
 <div id="stats"></div>
-<p><small>Contagem de sinais registados no histórico. Não representa acertos nem rentabilidade.</small></p>
+<p><small>A percentagem é calculada sobre acertos e erros avaliados. Empates e pendentes não entram no cálculo. Resultados experimentais, sem descontar spread ou comissões.</small></p>
 </div>
 
 <div class="card">
@@ -108,14 +109,26 @@ function renderStats(items){
 
  items.forEach(item=>{
   const motor=item.motor||"Motor anterior";
+
   if(!groups[motor]){
-   groups[motor]={CALL:0,PUT:0,AGUARDAR:0,total:0};
+   groups[motor]={
+    CALL:0,PUT:0,AGUARDAR:0,
+    ACERTO:0,ERRO:0,EMPATE:0,
+    PENDENTE:0,total:0
+   };
   }
 
+  const data=groups[motor];
   const signal=String(item.sinal||"").toUpperCase();
+  const result=String(item.resultado||"").toUpperCase();
+
   if(["CALL","PUT","AGUARDAR"].includes(signal)){
-   groups[motor][signal]++;
-   groups[motor].total++;
+   data[signal]++;
+   data.total++;
+  }
+
+  if(["ACERTO","ERRO","EMPATE","PENDENTE"].includes(result)){
+   data[result]++;
   }
  });
 
@@ -127,9 +140,13 @@ function renderStats(items){
  }
 
  names.forEach(name=>{
-  const data=groups[name];
+  const d=groups[name];
+  const avaliados=d.ACERTO+d.ERRO;
+  const percentagem=avaliados>0?
+   (d.ACERTO/avaliados*100).toFixed(1)+"%":"—";
+
   const section=document.createElement("div");
-  section.style.marginTop="14px";
+  section.style.marginTop="18px";
 
   const heading=document.createElement("h4");
   heading.textContent=name;
@@ -139,10 +156,15 @@ function renderStats(items){
   grid.className="stat-grid";
 
   [
-   ["Total",data.total],
-   ["CALL",data.CALL],
-   ["PUT",data.PUT],
-   ["AGUARDAR",data.AGUARDAR]
+   ["Total de sinais",d.total],
+   ["CALL",d.CALL],
+   ["PUT",d.PUT],
+   ["AGUARDAR",d.AGUARDAR],
+   ["ACERTOS",d.ACERTO],
+   ["ERROS",d.ERRO],
+   ["EMPATES",d.EMPATE],
+   ["PENDENTES",d.PENDENTE],
+   ["Percentagem de acerto",percentagem]
   ].forEach(([label,value])=>{
    const cell=document.createElement("div");
    cell.className="stat";
@@ -166,14 +188,21 @@ function renderStats(items){
 
 async function loadPermanentHistory(){
  const box=document.getElementById("history");
+
  try{
-  const response=await fetch(HISTORY_URL+"?t="+Date.now(),{cache:"no-store"});
+  const response=await fetch(
+   HISTORY_URL+"?t="+Date.now(),
+   {cache:"no-store"}
+  );
+
   if(!response.ok) throw new Error("Histórico indisponível.");
 
   const items=await response.json();
-  if(!Array.isArray(items)) throw new Error("Formato de histórico inválido.");
 
-  show("historyStatus",items.length+" recolhas guardadas no GitHub.");
+  if(!Array.isArray(items))
+   throw new Error("Formato de histórico inválido.");
+
+  show("historyStatus",items.length+" registos guardados no GitHub.");
   show("statsStatus","Estatísticas atualizadas com o histórico.");
 
   renderStats(items);
@@ -184,6 +213,7 @@ async function loadPermanentHistory(){
   }
 
   box.innerHTML="";
+
   items.slice().reverse().slice(0,20).forEach(item=>{
    const div=document.createElement("div");
    div.className="history-item";
@@ -199,18 +229,27 @@ async function loadPermanentHistory(){
    const details=document.createElement("div");
    details.textContent=
     "Sinal: "+(item.sinal||"—")+
-    " | Preço: "+(item.preco??"—")+
-    " | Pontuação: "+(item.pontuacao??"—");
+    " | Entrada: "+(item.preco??"—")+
+    " | Saída: "+(item.preco_saida??"—");
    div.appendChild(details);
+
+   const outcome=document.createElement("div");
+   outcome.textContent="Resultado: "+(item.resultado||"Ainda não avaliado");
+   outcome.className=
+    item.resultado==="ACERTO"?"good":
+    item.resultado==="ERRO"?"bad":"wait";
+   div.appendChild(outcome);
 
    const extra=document.createElement("small");
    extra.textContent=
-    "RSI: "+(item.rsi??"—")+
+    "Pontuação: "+(item.pontuacao??"—")+
+    " | RSI: "+(item.rsi??"—")+
     " | Velas: "+(item.velas??"—");
    div.appendChild(extra);
 
    box.appendChild(div);
   });
+
  }catch(error){
   show("historyStatus","Não foi possível carregar o histórico.");
   show("statsStatus","Estatísticas indisponíveis.");
@@ -220,6 +259,7 @@ async function loadPermanentHistory(){
 
 async function updateMarket(){
  if(updating)return;
+
  updating=true;
 
  const button=document.getElementById("refresh");
@@ -243,6 +283,7 @@ async function updateMarket(){
    throw new Error("Mercado fechado ou cotação desatualizada.");
 
   const bars=Array.isArray(data.bars)?data.bars:[];
+
   marketCandles=bars.filter(b=>!b.isOpen&&
    [b.open,b.high,b.low,b.close].every(v=>
     v!=null&&Number.isFinite(Number(v))
@@ -301,14 +342,18 @@ function runAnalysis(){
   show("experimentalStatus","Fora da hora experimental: "+hour+"h UTC. Regra testada às 03h UTC.");
   show("experimentalScore","Pontuação: —");
   show("experimentalRsi","RSI: —");
+
  }else if(!window.GPT6Experimental||
           typeof window.GPT6Experimental.analisar!=="function"){
   show("experimentalStatus","Motor experimental não carregado.");
+
  }else{
   const exp=window.GPT6Experimental.analisar(marketCandles,hour);
+
   show("experimentalSignal",exp.sinal||"AGUARDAR");
   document.getElementById("experimentalSignal").className=
    "signal "+(exp.sinal==="PUT"?"bad":"wait");
+
   show("experimentalStatus","Análise experimental às 03h UTC.");
   show("experimentalScore","Pontuação: "+(exp.pontuacao??"—"));
   show("experimentalRsi","RSI: "+(exp.rsi??"—"));
