@@ -1,0 +1,147 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-6 Forward Test</title>
+<style>
+body{font-family:Arial;background:#101522;color:white;padding:16px;max-width:900px;margin:auto}
+.card{background:#1c2638;padding:15px;margin:12px 0;border-radius:10px}
+h1,h2{color:#55c7ff}
+button{background:#168bd2;color:white;border:0;padding:13px;border-radius:8px;font-size:16px}
+input{margin:12px 0;max-width:100%}
+table{width:100%;border-collapse:collapse}
+td,th{padding:9px;border-bottom:1px solid #40506a;text-align:center}
+</style>
+</head>
+<body>
+<h1>GPT-6 POCKET SIGNALS PRO</h1>
+<p>FORWARD TEST — EUR/USD M1</p>
+<div class="card">
+<strong>Seleciona um CSV de outro período histórico</strong>
+<p>Exemplo: EUR/USD M1 de 2026. Não uses novamente o ficheiro de 2025.</p>
+<input id="file" type="file" accept=".csv">
+<p id="info">Nenhum ficheiro selecionado.</p>
+<button onclick="run()">INICIAR FORWARD TEST</button>
+</div>
+<div class="card" id="out">À espera do ficheiro.</div>
+<script>
+function ema(a,p){
+ let k=2/(p+1),v=a[0];
+ for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
+ return v;
+}
+function rsi(a){
+ let g=0,l=0;
+ for(let i=a.length-14;i<a.length;i++){
+  let d=a[i]-a[i-1];
+  if(d>0)g+=d;else l-=d;
+ }
+ if(l===0)return 100;
+ return 100-100/(1+g/l);
+}
+function score(b){
+ const c=b.map(x=>x.close),z=b[b.length-1];
+ let s=0;
+ if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;
+ else s-=2;
+ if(z.close>z.open)s++;
+ else if(z.close<z.open)s--;
+ if(c.at(-1)>c.at(-2))s++;
+ else if(c.at(-1)<c.at(-2))s--;
+ const r=rsi(c);
+ if(r>50&&r<70)s+=2;
+ else if(r<50&&r>30)s-=2;
+ return s;
+}
+function hourOf(s){
+ let m=String(s).match(/^\d{8}\s+(\d{2})\d{4}$/);
+ if(m)return +m[1];
+ m=String(s).match(/(?:^|\s)(\d{2}):\d{2}/);
+ if(m)return +m[1];
+ m=String(s).match(/T(\d{2}):\d{2}/);
+ return m?+m[1]:null;
+}
+function parse(txt){
+ const lines=txt.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+ const bars=[];
+ if(lines[0].includes(';')){
+  for(const line of lines){
+   const a=line.trim().split(';');
+   if(a.length<5)continue;
+   const h=hourOf(a[0]);
+   const b={open:+a[1],high:+a[2],low:+a[3],close:+a[4],hour:h};
+   if(h!==null&&[b.open,b.high,b.low,b.close].every(Number.isFinite))bars.push(b);
+  }
+ }else{
+  const head=lines[0].split(',').map(x=>x.trim().toLowerCase().replace(/^"|"$/g,''));
+  const ix={};head.forEach((x,i)=>ix[x]=i);
+  for(const k of ['open','high','low','close'])if(ix[k]===undefined)throw Error('Falta coluna '+k);
+  let ti=head.findIndex(x=>['time','timestamp','datetime','gmttime','dateandtime'].includes(x));
+  let di=head.indexOf('date');
+  if(ti<0&&di<0)throw Error('Não encontrei data/hora');
+  for(let i=1;i<lines.length;i++){
+   const a=lines[i].split(',');
+   const t=ti>=0?(di>=0?a[di]+' '+a[ti]:a[ti]):a[di];
+   const h=hourOf(t);
+   const b={open:+a[ix.open],high:+a[ix.high],low:+a[ix.low],close:+a[ix.close],hour:h};
+   if(h!==null&&[b.open,b.high,b.low,b.close].every(Number.isFinite))bars.push(b);
+  }
+ }
+ if(bars.length<1000)throw Error('Menos de 1000 velas válidas');
+ return bars;
+}
+function run(){
+ const f=document.getElementById('file').files[0];
+ const out=document.getElementById('out');
+ if(!f){out.textContent='Seleciona primeiro o CSV.';return;}
+ out.textContent='A analisar...';
+ const reader=new FileReader();
+ reader.onload=()=>{
+ try{
+  const b=parse(reader.result);
+  const tests=[
+   {name:'CALL 17h +5',hour:17,dir:'CALL',limit:5},
+   {name:'CALL 17h +6',hour:17,dir:'CALL',limit:6},
+   {name:'CALL 12h +5',hour:12,dir:'CALL',limit:5},
+   {name:'CALL 12h +6',hour:12,dir:'CALL',limit:6},
+   {name:'PUT 06h -5',hour:6,dir:'PUT',limit:5},
+   {name:'PUT 06h -6',hour:6,dir:'PUT',limit:6},
+   {name:'PUT 03h -5',hour:3,dir:'PUT',limit:5},
+   {name:'PUT 03h -6',hour:3,dir:'PUT',limit:6}
+  ];
+  const stats=tests.map(()=>({w:0,l:0,t:0,n:0}));
+  for(let i=60;i<b.length-1;i++){
+   const h=b[i].hour;
+   const p=score(b.slice(i-60,i));
+   for(let j=0;j<tests.length;j++){
+    const t=tests[j];
+    if(h!==t.hour)continue;
+    if(t.dir==='CALL'&&p<t.limit)continue;
+    if(t.dir==='PUT'&&p>-t.limit)continue;
+    const x=stats[j],n=b[i+1];
+    x.n++;
+    if(n.close===n.open)x.t++;
+    else if(t.dir==='CALL'?n.close>n.open:n.close<n.open)x.w++;
+    else x.l++;
+   }
+  }
+  let html='<h2>Forward test concluído</h2><p>Velas analisadas: <b>'+b.length.toLocaleString('pt-PT')+'</b></p><table><tr><th>Regra</th><th>Sinais</th><th>Acertos</th><th>Erros</th><th>Empates</th><th>Taxa</th></tr>';
+  tests.forEach((t,i)=>{
+   const x=stats[i],rate=x.w+x.l?100*x.w/(x.w+x.l):0;
+   html+='<tr><td>'+t.name+'</td><td>'+x.n+'</td><td>'+x.w+'</td><td>'+x.l+'</td><td>'+x.t+'</td><td><b>'+rate.toFixed(2)+'%</b></td></tr>';
+  });
+  html+='</table><p>Taxa exclui empates. Horários conforme o CSV.</p><p><small>Teste experimental. Não inclui spread, slippage, latência ou pagamento da corretora. Não demonstra rentabilidade futura.</small></p>';
+  out.innerHTML=html;
+ }catch(e){out.textContent='Erro: '+e.message;}
+ };
+ reader.readAsText(f);
+}
+document.getElementById('file').addEventListener('change',e=>{
+ const f=e.target.files[0];
+ document.getElementById('info').textContent=f?f.name+' — '+Math.round(f.size/1024)+' KB':'Nenhum ficheiro selecionado.';
+});
+</script>
+</body>
+</html>
