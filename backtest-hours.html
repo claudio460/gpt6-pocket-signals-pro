@@ -54,39 +54,71 @@ function rsi(a){
 function score(b){
  const c=b.map(x=>x.close),z=b[b.length-1];
  let s=0;
+
  if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;
  else s-=2;
+
  if(z.close>z.open)s++;
  else if(z.close<z.open)s--;
+
  if(c[c.length-1]>c[c.length-2])s++;
  else if(c[c.length-1]<c[c.length-2])s--;
+
  const r=rsi(c);
  if(r>50&&r<70)s+=2;
  else if(r<50&&r>30)s-=2;
+
  return s;
 }
 
+/* CORREÇÃO: identifica a hora depois da data YYYYMMDD */
 function getHour(value){
  const s=String(value||'').trim();
- const m=s.match(/(?:^|\s)(\d{2}):?(\d{2})(?::?(\d{2}))?/);
+
+ // HistData: 20250101 170000
+ let m=s.match(/^\d{8}\s+(\d{2})\d{4}$/);
+
  if(m){
   const h=Number(m[1]);
   if(h>=0&&h<=23)return h;
  }
+
+ // Formatos com hora: 17:00 ou 17:00:00
+ let t=s.match(/(?:^|\s)(\d{2}):(\d{2})(?::(\d{2}))?/);
+
+ if(t){
+  const h=Number(t[1]);
+  if(h>=0&&h<=23)return h;
+ }
+
+ // Formato ISO: 2025-01-01T17:00:00
+ let iso=s.match(/T(\d{2}):(\d{2})/);
+
+ if(iso){
+  const h=Number(iso[1]);
+  if(h>=0&&h<=23)return h;
+ }
+
  return null;
 }
 
 function parseCSV(txt){
  const lines=txt.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
- if(lines.length<100)throw Error("Ficheiro com poucas linhas.");
+
+ if(lines.length<100)
+  throw Error("Ficheiro com poucas linhas.");
+
  const bars=[];
  const first=lines[0].trim();
 
+ // HistData: timestamp;open;high;low;close;volume
  if(first.includes(';')){
   for(const line of lines){
    const a=line.trim().split(';');
    if(a.length<5)continue;
+
    const hour=getHour(a[0]);
+
    const b={
     open:Number(a[1]),
     high:Number(a[2]),
@@ -94,26 +126,34 @@ function parseCSV(txt){
     close:Number(a[4]),
     hour
    };
-   if(hour!==null&&[b.open,b.high,b.low,b.close].every(Number.isFinite))
+
+   if(hour!==null&&
+      [b.open,b.high,b.low,b.close].every(Number.isFinite)){
     bars.push(b);
+   }
   }
  }else{
   const head=first.split(',').map(x=>
    x.trim().toLowerCase().replace(/^"|"$/g,'')
   );
+
   const ix={};
   head.forEach((x,i)=>ix[x]=i);
 
   for(const k of ['open','high','low','close']){
-   if(ix[k]===undefined)throw Error("Falta a coluna "+k+".");
+   if(ix[k]===undefined)
+    throw Error("Falta a coluna "+k+".");
   }
 
   let timeIndex=-1;
   let dateIndex=-1;
+
   for(let i=0;i<head.length;i++){
    const h=head[i].replace(/[^a-z]/g,'');
+
    if(['time','timestamp','datetime','gmttime','dateandtime'].includes(h))
     timeIndex=i;
+
    if(h==='date')dateIndex=i;
   }
 
@@ -123,6 +163,7 @@ function parseCSV(txt){
   for(let i=1;i<lines.length;i++){
    const a=lines[i].split(',');
    let timeValue='';
+
    if(timeIndex>=0)timeValue=a[timeIndex];
    else timeValue=a[dateIndex];
 
@@ -130,6 +171,7 @@ function parseCSV(txt){
     timeValue=a[dateIndex]+' '+a[timeIndex];
 
    const hour=getHour(timeValue);
+
    const b={
     open:Number(a[ix.open]),
     high:Number(a[ix.high]),
@@ -138,8 +180,10 @@ function parseCSV(txt){
     hour
    };
 
-   if(hour!==null&&[b.open,b.high,b.low,b.close].every(Number.isFinite))
+   if(hour!==null&&
+      [b.open,b.high,b.low,b.close].every(Number.isFinite)){
     bars.push(b);
+   }
   }
  }
 
@@ -160,8 +204,10 @@ function rate(x){
 
 document.getElementById('csvFile').addEventListener('change',e=>{
  const f=e.target.files[0];
+
  document.getElementById('fileInfo').textContent=
- f?f.name+' — '+Math.round(f.size/1024)+' KB':'Nenhum ficheiro selecionado.';
+ f?f.name+' — '+Math.round(f.size/1024)+' KB':
+ 'Nenhum ficheiro selecionado.';
 });
 
 async function runHours(){
@@ -183,40 +229,54 @@ async function runHours(){
    const p=score(bars.slice(i-60,i));
    let sig=null;
 
-   // Melhor filtro encontrado no otimizador
+   // Filtro escolhido no otimizador
    if(p>=6)sig='CALL';
    else if(p<=-5)sig='PUT';
 
    if(!sig)continue;
 
    const x=hours[bars[i].hour];
+
    if(sig==='CALL')x.call++;
    else x.put++;
 
-   const o=bars[i].open,c=bars[i].close;
+   // Avalia a vela seguinte ao sinal
+   const o=bars[i].open;
+   const c=bars[i].close;
+
    if(c===o)x.t++;
    else if((sig==='CALL'&&c>o)||(sig==='PUT'&&c<o))
     x.w++;
-   else x.l++;
+   else
+    x.l++;
   }
 
   let total=empty();
   let active=[];
 
   hours.forEach((x,h)=>{
-   total.w+=x.w;total.l+=x.l;total.t+=x.t;
-   total.call+=x.call;total.put+=x.put;
-   if(x.w+x.l+x.t>0)active.push({h,x});
+   total.w+=x.w;
+   total.l+=x.l;
+   total.t+=x.t;
+   total.call+=x.call;
+   total.put+=x.put;
+
+   if(x.w+x.l+x.t>0)
+    active.push({h,x});
   });
 
   active.sort((a,b)=>rate(b.x)-rate(a.x));
 
   function row(item){
    const x=item.x;
+
    return '<tr><td>'+String(item.h).padStart(2,'0')+':00</td>'+
    '<td>'+(x.call+x.put)+'</td>'+
-   '<td>'+x.call+'</td><td>'+x.put+'</td>'+
-   '<td>'+x.w+'</td><td>'+x.l+'</td><td>'+x.t+'</td>'+
+   '<td>'+x.call+'</td>'+
+   '<td>'+x.put+'</td>'+
+   '<td>'+x.w+'</td>'+
+   '<td>'+x.l+'</td>'+
+   '<td>'+x.t+'</td>'+
    '<td><b>'+rate(x).toFixed(2)+'%</b></td></tr>';
   }
 
@@ -233,10 +293,16 @@ async function runHours(){
    'Empates: '+total.t+'<br>'+
    'Taxa geral: <b>'+rate(total).toFixed(2)+'%</b></div>'+
    '<h3>5 melhores horários (mínimo 100 resultados sem empate)</h3>'+
-   (top.length?'<div class="wrap"><table><tr><th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th><th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
-   top.map(row).join('')+'</table></div>':'Ainda não há horários com 100 resultados.')+
+   (top.length?
+    '<div class="wrap"><table><tr>'+
+    '<th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th>'+
+    '<th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
+    top.map(row).join('')+'</table></div>':
+    'Ainda não há horários com 100 resultados.')+
    '<h3>Todos os horários</h3>'+
-   '<div class="wrap"><table><tr><th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th><th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
+   '<div class="wrap"><table><tr>'+
+   '<th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th>'+
+   '<th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
    active.sort((a,b)=>a.h-b.h).map(row).join('')+
    '</table></div>'+
    '<p><small>As horas são as indicadas no próprio CSV. Confirma o fuso horário antes de comparar com a hora da corretora.</small></p>'+
