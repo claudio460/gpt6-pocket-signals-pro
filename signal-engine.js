@@ -5,14 +5,13 @@
   function ema(values, period) {
     const k = 2 / (period + 1);
     let result = values[0];
-
     for (let i = 1; i < values.length; i++) {
       result = values[i] * k + result * (1 - k);
     }
     return result;
   }
 
-  function rsi(values, period = 14) {
+  function calcularRSI(values, period = 14) {
     let gains = 0;
     let losses = 0;
 
@@ -31,8 +30,9 @@
       return {
         sinal: "AGUARDAR",
         pontuacao: 0,
+        confianca: 0,
         rsi: null,
-        motivo: "São necessárias pelo menos 60 velas."
+        motivo: "São necessárias 60 velas."
       };
     }
 
@@ -47,13 +47,17 @@
       !Number.isFinite(v.open) ||
       !Number.isFinite(v.high) ||
       !Number.isFinite(v.low) ||
-      !Number.isFinite(v.close)
+      !Number.isFinite(v.close) ||
+      v.high < v.low ||
+      v.high < Math.max(v.open, v.close) ||
+      v.low > Math.min(v.open, v.close)
     )) {
       return {
         sinal: "AGUARDAR",
         pontuacao: 0,
+        confianca: 0,
         rsi: null,
-        motivo: "Dados inválidos."
+        motivo: "Velas inválidas."
       };
     }
 
@@ -63,50 +67,55 @@
 
     const ema9 = ema(closes.slice(-40), 9);
     const ema21 = ema(closes.slice(-60), 21);
-    const rsiValue = rsi(closes);
+    const rsi = calcularRSI(closes);
 
     let score = 0;
     const reasons = [];
 
     if (ema9 > ema21) {
-      score++;
+      score += 2;
       reasons.push("Tendência de alta");
     } else if (ema9 < ema21) {
-      score--;
+      score -= 2;
       reasons.push("Tendência de baixa");
     }
 
     if (last.close > last.open) {
       score++;
-      reasons.push("Última vela positiva");
+      reasons.push("Vela positiva");
     } else if (last.close < last.open) {
       score--;
-      reasons.push("Última vela negativa");
+      reasons.push("Vela negativa");
     }
 
     if (last.close > previous.close) score++;
     else if (last.close < previous.close) score--;
 
-    if (rsiValue >= 52 && rsiValue <= 68) {
-      score++;
-      reasons.push("RSI favorável à alta");
-    } else if (rsiValue <= 48 && rsiValue >= 32) {
-      score--;
-      reasons.push("RSI favorável à baixa");
+    if (rsi >= 52 && rsi <= 68) {
+      score += 2;
+      reasons.push("RSI confirma alta");
+    } else if (rsi >= 32 && rsi <= 48) {
+      score -= 2;
+      reasons.push("RSI confirma baixa");
     } else {
       reasons.push("RSI sem confirmação");
     }
 
     let sinal = "AGUARDAR";
 
-    if (score >= 3) sinal = "CALL";
-    if (score <= -3) sinal = "PUT";
+    if (score >= 4) sinal = "CALL";
+    if (score <= -4) sinal = "PUT";
+
+    const confianca = Math.min(95, Math.round(Math.abs(score) / 6 * 100));
 
     return {
       sinal,
       pontuacao: score,
-      rsi: Number(rsiValue.toFixed(1)),
-      motivo: reasons.join(" · ")
+      confianca: sinal === "AGUARDAR" ? 0 : confianca,
+      rsi: Number(rsi.toFixed(1)),
+      motivo: reasons.join(" · "),
+      periodo: "M1",
+      expiracao: "1 minuto"
     };
   }
 
