@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="pt">
 <head>
@@ -17,6 +16,7 @@ button{width:100%;padding:15px;border:0;border-radius:10px;background:#38d9a9;co
 small{color:#aab5c8}
 </style>
 <script src="signal-engine.js"></script>
+<script src="signal-experimental.js"></script>
 </head>
 <body>
 <header>
@@ -60,12 +60,15 @@ small{color:#aab5c8}
 const API = "https://biquote.io/api";
 let marketCandles = [];
 let historyItems = [];
+let updating = false;
 
 function show(id,value){
   document.getElementById(id).textContent=value;
 }
 
 async function updateMarket(){
+  if(updating) return;
+  updating=true;
   const button=document.getElementById("refresh");
   button.disabled=true;
   button.textContent="A ATUALIZAR...";
@@ -84,13 +87,14 @@ async function updateMarket(){
     const tick=await responses[0].json();
     const data=await responses[1].json();
 
-    if(tick.stale||tick.marketState!=="open"||!Number.isFinite(Number(tick.mid))){
+    if(tick.stale||tick.marketState!=="open"||
+       tick.mid==null||!Number.isFinite(Number(tick.mid))){
       throw new Error("Mercado fechado ou cotação desatualizada.");
     }
 
     const bars=Array.isArray(data.bars)?data.bars:[];
     marketCandles=bars.filter(b=>!b.isOpen&&
-      [b.open,b.high,b.low,b.close].every(v=>Number.isFinite(Number(v)))
+      [b.open,b.high,b.low,b.close].every(v=>v!=null&&Number.isFinite(Number(v)))
     );
 
     if(marketCandles.length<60){
@@ -104,17 +108,22 @@ async function updateMarket(){
     show("bars","Velas fechadas: "+marketCandles.length);
 
     runAnalysis();
-
   }catch(error){
+    marketCandles=[];
     show("connection","Ligação indisponível");
     document.getElementById("connection").className="bad";
     show("signal","AGUARDAR");
+    document.getElementById("signal").className="signal wait";
     show("status",error.message);
     show("rsi","RSI: —");
     show("score","Pontuação: —");
     show("confidence","Força experimental: —");
     show("reason","Sem dados válidos.");
+    show("bars","Velas fechadas: —");
+    show("price","Preço: —");
+    show("updated","Atualização: —");
   }finally{
+    updating=false;
     button.disabled=false;
     button.textContent="ATUALIZAR E ANALISAR";
   }
@@ -123,7 +132,7 @@ async function updateMarket(){
 function runAnalysis(){
   if(!window.GPT6SignalEngine||
      typeof window.GPT6SignalEngine.analisar!=="function"){
-    show("signal","ERRO");
+    show("signal","AGUARDAR");
     show("status","Motor de análise não carregado.");
     return;
   }
