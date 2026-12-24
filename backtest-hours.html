@@ -1,0 +1,251 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-6 Análise por Horário</title>
+<style>
+body{font-family:Arial;background:#101522;color:white;padding:16px;max-width:850px;margin:auto}
+h1{color:#55c7ff;font-size:23px}
+.card{background:#1c2638;padding:15px;margin:12px 0;border-radius:10px}
+button{background:#168bd2;color:white;border:0;padding:13px 18px;border-radius:8px;font-size:16px;margin:10px 0}
+input{font-size:16px;margin:10px 0;max-width:100%}
+small{color:#c3cede}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:9px 5px;border-bottom:1px solid #40506a;text-align:center}
+th{color:#55c7ff}
+.wrap{overflow-x:auto}
+</style>
+</head>
+<body>
+
+<h1>GPT-6 POCKET SIGNALS PRO</h1>
+<p>ANÁLISE POR HORÁRIO — EUR/USD M1</p>
+
+<div class="card">
+<strong>Passo 1 — Dados históricos</strong>
+<p>Seleciona o CSV EUR/USD M1 da HistData ou Dukascopy.</p>
+<input id="csvFile" type="file" accept=".csv,text/csv">
+<p id="fileInfo">Nenhum ficheiro selecionado.</p>
+<button onclick="runHours()">ANALISAR HORÁRIOS</button>
+</div>
+
+<div id="resultado" class="card">À espera do ficheiro CSV.</div>
+
+<script>
+function ema(a,p){
+ let k=2/(p+1),v=a[0];
+ for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
+ return v;
+}
+
+function rsi(a){
+ let g=0,l=0;
+ for(let i=a.length-14;i<a.length;i++){
+  let d=a[i]-a[i-1];
+  if(d>0)g+=d;
+  else l-=d;
+ }
+ if(l===0)return 100;
+ return 100-100/(1+g/l);
+}
+
+function score(b){
+ const c=b.map(x=>x.close),z=b[b.length-1];
+ let s=0;
+ if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;
+ else s-=2;
+ if(z.close>z.open)s++;
+ else if(z.close<z.open)s--;
+ if(c[c.length-1]>c[c.length-2])s++;
+ else if(c[c.length-1]<c[c.length-2])s--;
+ const r=rsi(c);
+ if(r>50&&r<70)s+=2;
+ else if(r<50&&r>30)s-=2;
+ return s;
+}
+
+function getHour(value){
+ const s=String(value||'').trim();
+ const m=s.match(/(?:^|\s)(\d{2}):?(\d{2})(?::?(\d{2}))?/);
+ if(m){
+  const h=Number(m[1]);
+  if(h>=0&&h<=23)return h;
+ }
+ return null;
+}
+
+function parseCSV(txt){
+ const lines=txt.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+ if(lines.length<100)throw Error("Ficheiro com poucas linhas.");
+ const bars=[];
+ const first=lines[0].trim();
+
+ if(first.includes(';')){
+  for(const line of lines){
+   const a=line.trim().split(';');
+   if(a.length<5)continue;
+   const hour=getHour(a[0]);
+   const b={
+    open:Number(a[1]),
+    high:Number(a[2]),
+    low:Number(a[3]),
+    close:Number(a[4]),
+    hour
+   };
+   if(hour!==null&&[b.open,b.high,b.low,b.close].every(Number.isFinite))
+    bars.push(b);
+  }
+ }else{
+  const head=first.split(',').map(x=>
+   x.trim().toLowerCase().replace(/^"|"$/g,'')
+  );
+  const ix={};
+  head.forEach((x,i)=>ix[x]=i);
+
+  for(const k of ['open','high','low','close']){
+   if(ix[k]===undefined)throw Error("Falta a coluna "+k+".");
+  }
+
+  let timeIndex=-1;
+  let dateIndex=-1;
+  for(let i=0;i<head.length;i++){
+   const h=head[i].replace(/[^a-z]/g,'');
+   if(['time','timestamp','datetime','gmttime','dateandtime'].includes(h))
+    timeIndex=i;
+   if(h==='date')dateIndex=i;
+  }
+
+  if(timeIndex===-1&&dateIndex===-1)
+   throw Error("Não encontrei a coluna de data/hora no CSV.");
+
+  for(let i=1;i<lines.length;i++){
+   const a=lines[i].split(',');
+   let timeValue='';
+   if(timeIndex>=0)timeValue=a[timeIndex];
+   else timeValue=a[dateIndex];
+
+   if(timeIndex>=0&&dateIndex>=0)
+    timeValue=a[dateIndex]+' '+a[timeIndex];
+
+   const hour=getHour(timeValue);
+   const b={
+    open:Number(a[ix.open]),
+    high:Number(a[ix.high]),
+    low:Number(a[ix.low]),
+    close:Number(a[ix.close]),
+    hour
+   };
+
+   if(hour!==null&&[b.open,b.high,b.low,b.close].every(Number.isFinite))
+    bars.push(b);
+  }
+ }
+
+ if(bars.length<100)
+  throw Error("Não foram encontradas 100 velas válidas com hora.");
+
+ return bars;
+}
+
+function empty(){
+ return {w:0,l:0,t:0,call:0,put:0};
+}
+
+function rate(x){
+ const n=x.w+x.l;
+ return n?100*x.w/n:0;
+}
+
+document.getElementById('csvFile').addEventListener('change',e=>{
+ const f=e.target.files[0];
+ document.getElementById('fileInfo').textContent=
+ f?f.name+' — '+Math.round(f.size/1024)+' KB':'Nenhum ficheiro selecionado.';
+});
+
+async function runHours(){
+ const out=document.getElementById('resultado');
+ const file=document.getElementById('csvFile').files[0];
+
+ if(!file){
+  out.textContent='Escolhe primeiro o ficheiro CSV.';
+  return;
+ }
+
+ out.textContent='A analisar os horários...';
+
+ try{
+  const bars=parseCSV(await file.text());
+  const hours=Array.from({length:24},()=>empty());
+
+  for(let i=60;i<bars.length;i++){
+   const p=score(bars.slice(i-60,i));
+   let sig=null;
+
+   // Melhor filtro encontrado no otimizador
+   if(p>=6)sig='CALL';
+   else if(p<=-5)sig='PUT';
+
+   if(!sig)continue;
+
+   const x=hours[bars[i].hour];
+   if(sig==='CALL')x.call++;
+   else x.put++;
+
+   const o=bars[i].open,c=bars[i].close;
+   if(c===o)x.t++;
+   else if((sig==='CALL'&&c>o)||(sig==='PUT'&&c<o))
+    x.w++;
+   else x.l++;
+  }
+
+  let total=empty();
+  let active=[];
+
+  hours.forEach((x,h)=>{
+   total.w+=x.w;total.l+=x.l;total.t+=x.t;
+   total.call+=x.call;total.put+=x.put;
+   if(x.w+x.l+x.t>0)active.push({h,x});
+  });
+
+  active.sort((a,b)=>rate(b.x)-rate(a.x));
+
+  function row(item){
+   const x=item.x;
+   return '<tr><td>'+String(item.h).padStart(2,'0')+':00</td>'+
+   '<td>'+(x.call+x.put)+'</td>'+
+   '<td>'+x.call+'</td><td>'+x.put+'</td>'+
+   '<td>'+x.w+'</td><td>'+x.l+'</td><td>'+x.t+'</td>'+
+   '<td><b>'+rate(x).toFixed(2)+'%</b></td></tr>';
+  }
+
+  const best=active.filter(a=>a.x.w+a.x.l>=100);
+  const top=best.slice(0,5);
+
+  out.innerHTML=
+   '<h2>Análise concluída</h2>'+
+   '<p>Velas analisadas: <b>'+bars.length.toLocaleString('pt-PT')+'</b></p>'+
+   '<p>Filtro usado: CALL +6 / PUT -5</p>'+
+   '<div class="card"><h3>Resultado geral</h3>'+
+   'Acertos: '+total.w+'<br>'+
+   'Erros: '+total.l+'<br>'+
+   'Empates: '+total.t+'<br>'+
+   'Taxa geral: <b>'+rate(total).toFixed(2)+'%</b></div>'+
+   '<h3>5 melhores horários (mínimo 100 resultados sem empate)</h3>'+
+   (top.length?'<div class="wrap"><table><tr><th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th><th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
+   top.map(row).join('')+'</table></div>':'Ainda não há horários com 100 resultados.')+
+   '<h3>Todos os horários</h3>'+
+   '<div class="wrap"><table><tr><th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th><th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
+   active.sort((a,b)=>a.h-b.h).map(row).join('')+
+   '</table></div>'+
+   '<p><small>As horas são as indicadas no próprio CSV. Confirma o fuso horário antes de comparar com a hora da corretora.</small></p>'+
+   '<p><small>Resultado experimental. Não inclui spread, atrasos ou pagamentos da corretora. Uma hora com melhor resultado histórico não garante vantagem futura.</small></p>';
+
+ }catch(e){
+  out.textContent='Erro: '+e.message;
+ }
+}
+</script>
+</body>
+</html>
