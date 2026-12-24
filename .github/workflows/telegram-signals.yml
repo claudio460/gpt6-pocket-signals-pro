@@ -1,0 +1,167 @@
+name: Telegram Signals
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/5 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: telegram-signals
+  cancel-in-progress: false
+
+jobs:
+  send-signal:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Abrir repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Analisar mercado e enviar sinal
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: "8157979482"
+        run: |
+          node <<'NODE'
+          const fs = require("fs");
+
+          async function main() {
+            const token = process.env.BOT_TOKEN;
+            const chatId = process.env.CHAT_ID;
+
+            if (!token) throw new Error("Falta o segredo TELEGRAM_BOT_TOKEN");
+
+            const base = "https://biquote.io/api";
+            const [tickResponse, candlesResponse] = await Promise.all([
+              fetch(`${base}/EURUSD?allowStale=false`),
+              fetch(`${base}/EURUSD/ohlc?interval=1m&limit=100`)
+            ]);
+
+            if (!tickResponse.ok || !candlesResponse.ok) {
+              throw new Error("Não foi possível obter os dados do mercado.");
+            }
+
+            const tick = await tickResponse.json();
+            const raw = await candlesResponse.json();
+
+            if (tick.stale || tick.marketState !== "open") {
+              console.log("Mercado fechado ou cotação desatualizada. Sem sinal.");
+              return;
+            }
+
+            const source = Array.isArray(raw) ? raw : raw.data || raw.candles || [];
+            const candles = source.filter(c => !c.isOpen).map(c => ({
+              close: Number(c.close),
+              open: Number(c.open),
+              high: Number(c.high),
+              low: Number(c.low),
+              time: c.time || c.timestamp || c.openTime
+            })).filter(c => Number.isFinite(c.close));
+
+            if (candles.length < 60) {
+              console.log("Ainda não existem 60 velas fechadas.");
+              return;
+            }
+
+            const closes = candles.map(c => c.close);
+
+            function ema(values, period) {
+              const k = 2 / (period + 1);
+              let result = values[0];
+              for (let i = 1; i < values.length; i++) {
+                result = values[i] * k + result * (1 - k);
+              }
+              return result;
+            }
+
+            const ema9 = ema(closes.slice(-40), 9);
+            const ema21 = ema(closes.slice(-40), 21);
+
+            let gains = 0, losses = 0;
+            for (let i = closes.length - 14; i < closes.length; i++) {
+              const diff = closes[i] - closes[i - 1];
+              if (diff > 0) gains += diff;
+              else losses -= diff;
+            }
+
+            const rsi = losses === 0 ? 100 : 100 - 100 / (1 + gains / losses);
+            const last = candles[candles.length - 1];
+            const previous = candles[candles.length - 2];
+            const trendUp = ema9 > ema21;
+            const trendDown = ema9 < ema21;
+            const bullish = last.close > last.open;
+            const bearish = last.close < last.open;
+            const priceUp = last.close > previous.close;
+            const priceDown = last.close < previous.close;
+            const movement = Math.abs(last.close - previous.close);
+
+            let signal = "AGUARDAR";
+
+            if (trendUp && bullish && priceUp && movement > 0 && rsi >= 54 && rsi <= 66) {
+              signal = "CALL";
+            } else if (trendDown && bearish && priceDown && movement > 0 && rsi >= 34 && rsi <= 46) {
+              signal = "PUT";
+            }
+
+            if (signal === "AGUARDAR") {
+              console.log("AGUARDAR. Nenhum alerta enviado.");
+              return;
+            }
+
+            const candleTime = String(last.time || last.close);
+            const statePath = "telegram-state.json";
+            let old = {};
+
+            if (fs.existsSync(statePath)) {
+              try { old = JSON.parse(fs.readFileSync(statePath, "utf8")); } catch {}
+            }
+
+            const key = `${candleTime}-${signal}`;
+            if (old.lastKey === key) {
+              console.log("Este sinal já foi enviado.");
+              return;
+            }
+
+            const message =
+              `📊 GPT-6 POCKET SIGNALS PRO\n` +
+              `Par: EUR/USD\n` +
+              `Período: M1\n` +
+              `SINAL: ${signal}\n` +
+              `RSI: ${rsi.toFixed(1)}\n` +
+              `Preço: ${last.close}\n` +
+              `⚠️ Sinal experimental. Confirma sempre no gráfico.`;
+
+            const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ chat_id: chatId, text: message })
+            });
+
+            const result = await response.json();
+            if (!result.ok) throw new Error("Telegram não aceitou a mensagem.");
+
+            fs.writeFileSync(statePath, JSON.stringify({ lastKey: key }, null, 2));
+            console.log("Sinal enviado ao Telegram:", signal);
+          }
+
+          main().catch(error => {
+            console.error(error);
+            process.exit(1);
+          });
+          NODE
+
+      - name: Guardar estado do último sinal
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add telegram-state.json
+          git diff --cached --quiet || git commit -m "Guardar último sinal Telegram"
+          git push
