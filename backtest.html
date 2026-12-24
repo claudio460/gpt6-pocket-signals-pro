@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Backtest CALL e PUT</title>
+<title>GPT-6 Backtest PRO</title>
 <style>
 body{font-family:Arial;background:#101522;color:white;padding:20px}
 h1{color:#55c7ff}
@@ -14,14 +14,17 @@ button{background:#168bd2;color:white;border:0;padding:14px 20px;border-radius:8
 <body>
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
 <p>Backtest EUR/USD Forex — M1</p>
+<p>Filtro: CALL +5/+6 | PUT -5/-6</p>
 <button onclick="runTest()">INICIAR BACKTEST</button>
 <div id="resultado" class="card">À espera do teste.</div>
+
 <script>
 function ema(data,period){
  let k=2/(period+1),v=data[0];
  for(let i=1;i<data.length;i++)v=data[i]*k+v*(1-k);
  return v;
 }
+
 function rsi(data){
  let gains=0,losses=0;
  for(let i=data.length-14;i<data.length;i++){
@@ -32,62 +35,108 @@ function rsi(data){
  if(losses===0)return 100;
  return 100-100/(1+gains/losses);
 }
-function signal(bars){
+
+function getScore(bars){
  const c=bars.map(b=>Number(b.close));
  const last=bars[bars.length-1];
  let score=0;
+
  if(ema(c.slice(-9),9)>ema(c.slice(-21),21))score+=2;
  else score-=2;
+
  if(Number(last.close)>Number(last.open))score++;
  else if(Number(last.close)<Number(last.open))score--;
+
  if(c.at(-1)>c.at(-2))score++;
  else if(c.at(-1)<c.at(-2))score--;
+
  const r=rsi(c);
  if(r>50&&r<70)score+=2;
  else if(r<50&&r>30)score-=2;
- return score>=4?"CALL":score<=-4?"PUT":"AGUARDAR";
+
+ return score;
 }
+
 async function runTest(){
  const out=document.getElementById("resultado");
  out.textContent="A obter dados...";
+
  try{
-  const res=await fetch("https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=1000");
+  const res=await fetch(
+   "https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=1000"
+  );
   if(!res.ok)throw new Error("HTTP "+res.status);
+
   const data=await res.json();
   const bars=data.bars||data;
+
   if(!Array.isArray(bars)||bars.length<61)
-   throw new Error("Velas insuficientes ou formato inesperado");
+   throw new Error("Dados insuficientes");
+
   const stats={
    CALL:{wins:0,losses:0,ties:0},
    PUT:{wins:0,losses:0,ties:0}
   };
+
+  let rejected=0;
+
   for(let i=60;i<bars.length;i++){
    const next=bars[i];
    if(next.isOpen===true)continue;
-   const s=signal(bars.slice(i-60,i));
-   if(s==="AGUARDAR")continue;
-   if(next.open==null||next.close==null)continue;
-   const o=Number(next.open),c=Number(next.close);
-   if(!Number.isFinite(o)||!Number.isFinite(c))continue;
-   if(c===o)stats[s].ties++;
-   else if((s==="CALL"&&c>o)||(s==="PUT"&&c<o))
-    stats[s].wins++;
-   else stats[s].losses++;
+
+   const score=getScore(bars.slice(i-60,i));
+   let signal=null;
+
+   if(score>=5)signal="CALL";
+   else if(score<=-5)signal="PUT";
+   else{
+    rejected++;
+    continue;
+   }
+
+   const open=Number(next.open);
+   const close=Number(next.close);
+
+   if(!Number.isFinite(open)||!Number.isFinite(close))continue;
+
+   if(close===open)stats[signal].ties++;
+   else if(
+    (signal==="CALL"&&close>open)||
+    (signal==="PUT"&&close<open)
+   )stats[signal].wins++;
+   else stats[signal].losses++;
   }
+
   function show(name){
-   const x=stats[name],n=x.wins+x.losses;
-   const rate=n?(100*x.wins/n).toFixed(2)+"%":"Sem dados";
-   return `<div class="card"><h2>${name}</h2>
-   Sinais: ${n+x.ties}<br>
+   const x=stats[name];
+   const total=x.wins+x.losses+x.ties;
+   const decided=x.wins+x.losses;
+   const rate=decided?
+    (100*x.wins/decided).toFixed(2)+"%":"Sem sinais";
+
+   return `<div class="card">
+   <h2>${name}</h2>
+   Sinais: ${total}<br>
    Acertos: ${x.wins}<br>
    Erros: ${x.losses}<br>
    Empates: ${x.ties}<br>
-   Taxa de acerto: <b>${rate}</b></div>`;
+   Taxa de acerto: <b>${rate}</b>
+   </div>`;
   }
-  out.innerHTML=`<h2>Teste concluído</h2>
-  Velas recebidas: ${bars.length}
-  ${show("CALL")}${show("PUT")}`;
- }catch(e){out.textContent="Falha no backtest: "+e.message;}
+
+  out.innerHTML=`
+   <h2>Teste concluído</h2>
+   Velas analisadas: ${bars.length}<br>
+   Sinais fortes: ${stats.CALL.wins+stats.CALL.losses+stats.CALL.ties+
+   stats.PUT.wins+stats.PUT.losses+stats.PUT.ties}<br>
+   Sinais rejeitados: ${rejected}
+   ${show("CALL")}
+   ${show("PUT")}
+  `;
+
+ }catch(e){
+  out.textContent="Falha no backtest: "+e.message;
+ }
 }
 </script>
 </body>
