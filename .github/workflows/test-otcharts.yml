@@ -1,3 +1,4 @@
+
 name: Testar OTCharts
 
 on:
@@ -6,8 +7,9 @@ on:
 jobs:
   testar:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Testar API
+      - name: Testar ligação OTCharts
         env:
           API_KEY: ${{ secrets.OTCHARTS_API_KEY }}
         run: |
@@ -16,10 +18,12 @@ jobs:
           import json
           import urllib.request
           import urllib.parse
+          import urllib.error
 
           key = os.environ.get("API_KEY")
+
           if not key:
-              raise SystemExit("ERRO: chave não encontrada")
+              raise SystemExit("ERRO: chave OTCHARTS_API_KEY não encontrada")
 
           params = urllib.parse.urlencode({
               "venue": "otc",
@@ -29,20 +33,37 @@ jobs:
           })
 
           url = "https://otcharts.com/v1/candles?" + params
+
           req = urllib.request.Request(
               url,
-              headers={"Authorization": "Bearer " + key}
+              headers={
+                  "Authorization": "Bearer " + key,
+                  "User-Agent": "Mozilla/5.0 GPT6-Pocket-Signals",
+                  "Accept": "application/json"
+              }
           )
 
-          with urllib.request.urlopen(req, timeout=30) as r:
-              data = json.loads(r.read())
+          try:
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  data = json.loads(response.read().decode("utf-8"))
 
-          candles = data.get("candles", [])
-          if not candles:
-              raise SystemExit("ERRO: sem velas recebidas")
+              candles = data.get("candles", [])
 
-          print("LIGACAO OTCHARTS: SUCESSO")
-          print("EUR/USD OTC")
-          print("Velas:", len(candles))
-          print("Ultimo preco:", candles[-1]["close"])
+              if not candles:
+                  print(json.dumps(data, indent=2))
+                  raise SystemExit("ERRO: API respondeu sem velas")
+
+              print("LIGACAO OTCHARTS: SUCESSO")
+              print("Ativo: EUR/USD OTC")
+              print("Velas recebidas:", len(candles))
+              print("Ultimo preco:", candles[-1].get("close"))
+
+          except urllib.error.HTTPError as error:
+              print("ERRO HTTP:", error.code)
+              print(error.read().decode("utf-8", errors="replace")[:2000])
+              raise SystemExit(1)
+
+          except Exception as error:
+              print("ERRO:", str(error))
+              raise SystemExit(1)
           PY
