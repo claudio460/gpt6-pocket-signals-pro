@@ -5,9 +5,11 @@
   function ema(values, period) {
     const k = 2 / (period + 1);
     let result = values[0];
+
     for (let i = 1; i < values.length; i++) {
       result = values[i] * k + result * (1 - k);
     }
+
     return result;
   }
 
@@ -17,11 +19,14 @@
 
     for (let i = values.length - period; i < values.length; i++) {
       const change = values[i] - values[i - 1];
+
       if (change > 0) gains += change;
       else losses -= change;
     }
 
+    if (losses === 0 && gains === 0) return 50;
     if (losses === 0) return 100;
+
     return 100 - 100 / (1 + gains / losses);
   }
 
@@ -106,7 +111,10 @@
     if (score >= 4) sinal = "CALL";
     if (score <= -4) sinal = "PUT";
 
-    const confianca = Math.min(95, Math.round(Math.abs(score) / 6 * 100));
+    const confianca = Math.min(
+      95,
+      Math.round(Math.abs(score) / 6 * 100)
+    );
 
     return {
       sinal,
