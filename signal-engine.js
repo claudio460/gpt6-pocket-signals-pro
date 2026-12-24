@@ -1,113 +1,114 @@
 
-(function (root) {
+(function () {
   "use strict";
 
-  function calcularEMA(valores, periodo) {
-    const resultado = [];
-    const k = 2 / (periodo + 1);
-    let media = valores[0];
+  function ema(values, period) {
+    const k = 2 / (period + 1);
+    let result = values[0];
 
-    resultado.push(media);
-
-    for (let i = 1; i < valores.length; i++) {
-      media = valores[i] * k + media * (1 - k);
-      resultado.push(media);
+    for (let i = 1; i < values.length; i++) {
+      result = values[i] * k + result * (1 - k);
     }
-
-    return resultado;
+    return result;
   }
 
-  function calcularRSI(valores, periodo = 14) {
-    if (valores.length <= periodo) return null;
+  function rsi(values, period = 14) {
+    let gains = 0;
+    let losses = 0;
 
-    let ganhos = 0;
-    let perdas = 0;
-
-    for (let i = 1; i <= periodo; i++) {
-      const diferenca = valores[i] - valores[i - 1];
-      if (diferenca > 0) ganhos += diferenca;
-      else perdas -= diferenca;
+    for (let i = values.length - period; i < values.length; i++) {
+      const change = values[i] - values[i - 1];
+      if (change > 0) gains += change;
+      else losses -= change;
     }
 
-    let ganhoMedio = ganhos / periodo;
-    let perdaMedia = perdas / periodo;
-
-    for (let i = periodo + 1; i < valores.length; i++) {
-      const diferenca = valores[i] - valores[i - 1];
-
-      ganhoMedio = (ganhoMedio * 13 + Math.max(diferenca, 0)) / 14;
-      perdaMedia = (perdaMedia * 13 + Math.max(-diferenca, 0)) / 14;
-    }
-
-    if (perdaMedia === 0) return 100;
-
-    return 100 - 100 / (1 + ganhoMedio / perdaMedia);
+    if (losses === 0) return 100;
+    return 100 - 100 / (1 + gains / losses);
   }
 
   function analisar(velas) {
     if (!Array.isArray(velas) || velas.length < 60) {
       return {
         sinal: "AGUARDAR",
-        motivo: "São necessárias 60 velas."
+        pontuacao: 0,
+        rsi: null,
+        motivo: "São necessárias pelo menos 60 velas."
       };
     }
 
-    const fechamentos = velas.map(v => Number(v.close));
+    const candles = velas.map(v => ({
+      open: Number(v.open),
+      high: Number(v.high),
+      low: Number(v.low),
+      close: Number(v.close)
+    }));
 
-    if (!fechamentos.every(Number.isFinite)) {
+    if (candles.some(v =>
+      !Number.isFinite(v.open) ||
+      !Number.isFinite(v.high) ||
+      !Number.isFinite(v.low) ||
+      !Number.isFinite(v.close)
+    )) {
       return {
         sinal: "AGUARDAR",
+        pontuacao: 0,
+        rsi: null,
         motivo: "Dados inválidos."
       };
     }
 
-    const ema9 = calcularEMA(fechamentos, 9);
-    const ema21 = calcularEMA(fechamentos, 21);
-    const ema12 = calcularEMA(fechamentos, 12);
-    const ema26 = calcularEMA(fechamentos, 26);
+    const closes = candles.map(v => v.close);
+    const last = candles[candles.length - 1];
+    const previous = candles[candles.length - 2];
 
-    const macd = ema12.map((v, i) => v - ema26[i]);
-    const linhaSinal = calcularEMA(macd, 9);
+    const ema9 = ema(closes.slice(-40), 9);
+    const ema21 = ema(closes.slice(-60), 21);
+    const rsiValue = rsi(closes);
 
-    const rsi = calcularRSI(fechamentos);
+    let score = 0;
+    const reasons = [];
 
-    const ultimo = fechamentos.length - 1;
-
-    let call = 0;
-    let put = 0;
-
-    if (ema9[ultimo] > ema21[ultimo]) call += 2;
-    if (ema9[ultimo] < ema21[ultimo]) put += 2;
-
-    if (ema9[ultimo] > ema9[ultimo - 1]) call++;
-    if (ema9[ultimo] < ema9[ultimo - 1]) put++;
-
-    if (macd[ultimo] > linhaSinal[ultimo]) call += 2;
-    if (macd[ultimo] < linhaSinal[ultimo]) put += 2;
-
-    if (rsi >= 50 && rsi <= 68) call++;
-    if (rsi <= 50 && rsi >= 32) put++;
-
-    const diferenca = Math.abs(call - put);
-
-    if (diferenca < 3) {
-      return {
-        sinal: "AGUARDAR",
-        motivo: "Indicadores sem concordância.",
-        rsi: Number(rsi.toFixed(1))
-      };
+    if (ema9 > ema21) {
+      score++;
+      reasons.push("Tendência de alta");
+    } else if (ema9 < ema21) {
+      score--;
+      reasons.push("Tendência de baixa");
     }
 
+    if (last.close > last.open) {
+      score++;
+      reasons.push("Última vela positiva");
+    } else if (last.close < last.open) {
+      score--;
+      reasons.push("Última vela negativa");
+    }
+
+    if (last.close > previous.close) score++;
+    else if (last.close < previous.close) score--;
+
+    if (rsiValue >= 52 && rsiValue <= 68) {
+      score++;
+      reasons.push("RSI favorável à alta");
+    } else if (rsiValue <= 48 && rsiValue >= 32) {
+      score--;
+      reasons.push("RSI favorável à baixa");
+    } else {
+      reasons.push("RSI sem confirmação");
+    }
+
+    let sinal = "AGUARDAR";
+
+    if (score >= 3) sinal = "CALL";
+    if (score <= -3) sinal = "PUT";
+
     return {
-      sinal: call > put ? "CALL" : "PUT",
-      pontuacao: Math.max(call, put),
-      rsi: Number(rsi.toFixed(1)),
-      motivo: "Sinal técnico experimental. Não garante lucro."
+      sinal,
+      pontuacao: score,
+      rsi: Number(rsiValue.toFixed(1)),
+      motivo: reasons.join(" · ")
     };
   }
 
-  root.GPT6SignalEngine = {
-    analisar: analisar
-  };
-
-})(typeof window !== "undefined" ? window : globalThis);
+  window.GPT6SignalEngine = { analisar };
+})();
