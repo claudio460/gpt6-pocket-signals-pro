@@ -7,126 +7,153 @@
 <title>GPT-6 Pocket Signals PRO</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#090e19;color:#fff;font-family:Arial,sans-serif;padding:18px}
-header{text-align:center;padding:16px}
+body{margin:0;padding:18px;background:#090e19;color:#fff;font-family:Arial,sans-serif}
+header{text-align:center;padding:15px}
 h1{color:#38d9a9;font-size:23px}
 .card{background:#151e30;padding:18px;border-radius:14px;margin:14px 0}
 button{width:100%;padding:15px;border:0;border-radius:10px;background:#38d9a9;color:#07130f;font-size:16px;font-weight:bold}
-.signal{text-align:center;font-size:32px;font-weight:bold;margin:18px}
-small,.muted{color:#aab5c8}
-.good{color:#38d9a9}.bad{color:#ff7777}
+.signal{text-align:center;font-size:34px;font-weight:bold;margin:18px}
+.good{color:#38d9a9}.bad{color:#ff7777}.wait{color:#ffd166}
+small{color:#aab5c8}
 </style>
 <script src="signal-engine.js"></script>
 </head>
 <body>
 <header>
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
-<p>Dados BiQuote · análise experimental</p>
+<p>Motor experimental M1</p>
 </header>
+
 <div class="card">
 <h3>Ativo</h3>
-<p>EUR/USD Forex — não é EUR/USD OTC</p>
-<p>Período: velas de 1 minuto</p>
+<p>EUR/USD Forex — não é OTC</p>
+<p>Expiração de referência: 1 minuto</p>
 <p id="connection">A verificar ligação...</p>
 <p id="price">Preço: —</p>
-<p id="updated">Última atualização: —</p>
+<p id="updated">Atualização: —</p>
 </div>
+
 <div class="card">
 <h3>Central de sinais</h3>
-<div class="signal" id="signal">AGUARDAR</div>
-<p id="status">A obter dados de mercado...</p>
+<div class="signal wait" id="signal">AGUARDAR</div>
+<p id="status">A obter dados...</p>
 <button id="refresh" onclick="updateMarket()">ATUALIZAR E ANALISAR</button>
 </div>
+
 <div class="card">
 <h3>Indicadores</h3>
 <p id="rsi">RSI: —</p>
-<p id="reason">Aguardando dados reais e fechados.</p>
+<p id="score">Pontuação: —</p>
+<p id="confidence">Força experimental: —</p>
+<p id="reason">Aguardando análise.</p>
 <p id="bars">Velas fechadas: —</p>
 </div>
+
 <div class="card">
-<h3>Histórico desta sessão</h3>
+<h3>Histórico</h3>
 <div id="history">Ainda sem análises.</div>
 </div>
-<small>Os dados são EUR/USD Forex e podem diferir das cotações OTC da Pocket Option. Os sinais são experimentais, não garantem resultados e não executam operações.</small>
+
+<small>Dados EUR/USD Forex da BiQuote. Não são cotações OTC da Pocket Option. A força é uma pontuação experimental, não uma probabilidade de ganho. Não executa operações.</small>
+
 <script>
 const API = "https://biquote.io/api";
 let marketCandles = [];
-let lastAnalysis = "";
 let historyItems = [];
 
-function show(id, value) {
-  document.getElementById(id).textContent = value;
+function show(id,value){
+  document.getElementById(id).textContent=value;
 }
 
-async function updateMarket() {
-  const button = document.getElementById("refresh");
-  button.disabled = true;
-  button.textContent = "A ATUALIZAR...";
-  show("connection", "A contactar BiQuote...");
-  show("status", "A obter cotação e velas de 1 minuto...");
-  try {
-    const responses = await Promise.all([
-      fetch(API + "/EURUSD?allowStale=false", {cache:"no-store"}),
-      fetch(API + "/EURUSD/ohlc?interval=1m&limit=100", {cache:"no-store"})
-    ]);
-    if (!responses[0].ok || !responses[1].ok) {
-      throw new Error("Erro da API: " + responses[0].status + "/" + responses[1].status);
-    }
-    const tick = await responses[0].json();
-    const data = await responses[1].json();
+async function updateMarket(){
+  const button=document.getElementById("refresh");
+  button.disabled=true;
+  button.textContent="A ATUALIZAR...";
+  show("connection","A contactar BiQuote...");
 
-    if (tick.stale || tick.marketState !== "open" || !Number.isFinite(Number(tick.mid))) {
+  try{
+    const responses=await Promise.all([
+      fetch(API+"/EURUSD?allowStale=false",{cache:"no-store"}),
+      fetch(API+"/EURUSD/ohlc?interval=1m&limit=100",{cache:"no-store"})
+    ]);
+
+    if(!responses[0].ok||!responses[1].ok){
+      throw new Error("Erro da API: "+responses[0].status+"/"+responses[1].status);
+    }
+
+    const tick=await responses[0].json();
+    const data=await responses[1].json();
+
+    if(tick.stale||tick.marketState!=="open"||!Number.isFinite(Number(tick.mid))){
       throw new Error("Mercado fechado ou cotação desatualizada.");
     }
-    const bars = Array.isArray(data.bars) ? data.bars : [];
-    marketCandles = bars.filter(b => !b.isOpen &&
-      [b.open,b.high,b.low,b.close].every(v => Number.isFinite(Number(v)))
+
+    const bars=Array.isArray(data.bars)?data.bars:[];
+    marketCandles=bars.filter(b=>!b.isOpen&&
+      [b.open,b.high,b.low,b.close].every(v=>Number.isFinite(Number(v)))
     );
-    if (marketCandles.length < 60) {
-      throw new Error("Só existem " + marketCandles.length + " velas fechadas. São necessárias 60.");
+
+    if(marketCandles.length<60){
+      throw new Error("Menos de 60 velas fechadas.");
     }
 
-    show("connection", "Ligação BiQuote: ativa");
-    document.getElementById("connection").className = "good";
-    show("price", "Preço médio: " + Number(tick.mid).toFixed(5));
-    show("updated", "Última atualização: " + (tick.timestamp || "não indicada"));
-    show("bars", "Velas fechadas: " + marketCandles.length);
+    show("connection","Ligação BiQuote: ativa");
+    document.getElementById("connection").className="good";
+    show("price","Preço médio: "+Number(tick.mid).toFixed(5));
+    show("updated","Atualização: "+(tick.timestamp||"não indicada"));
+    show("bars","Velas fechadas: "+marketCandles.length);
+
     runAnalysis();
-  } catch (error) {
-    show("connection", "Ligação: indisponível");
-    document.getElementById("connection").className = "bad";
-    show("status", error.message + " Não será emitido sinal.");
-    show("signal", "AGUARDAR");
-    show("reason", "Sem dados válidos e recentes.");
-    show("rsi", "RSI: —");
-  } finally {
-    button.disabled = false;
-    button.textContent = "ATUALIZAR E ANALISAR";
+
+  }catch(error){
+    show("connection","Ligação indisponível");
+    document.getElementById("connection").className="bad";
+    show("signal","AGUARDAR");
+    show("status",error.message);
+    show("rsi","RSI: —");
+    show("score","Pontuação: —");
+    show("confidence","Força experimental: —");
+    show("reason","Sem dados válidos.");
+  }finally{
+    button.disabled=false;
+    button.textContent="ATUALIZAR E ANALISAR";
   }
 }
 
-function runAnalysis() {
-  if (!window.GPT6SignalEngine || typeof window.GPT6SignalEngine.analisar !== "function") {
-    show("signal", "ERRO");
-    show("status", "O motor de análise não foi carregado.");
+function runAnalysis(){
+  if(!window.GPT6SignalEngine||
+     typeof window.GPT6SignalEngine.analisar!=="function"){
+    show("signal","ERRO");
+    show("status","Motor de análise não carregado.");
     return;
   }
-  const result = window.GPT6SignalEngine.analisar(marketCandles);
-  show("signal", result.sinal || "AGUARDAR");
-  show("status", "Análise concluída com dados EUR/USD Forex.");
-  show("reason", result.motivo || "Sem explicação.");
-  show("rsi", "RSI: " + (result.rsi ?? "—"));
-  const item = new Date().toLocaleTimeString("pt-PT") + " — " + (result.sinal || "AGUARDAR");
-  if (!historyItems.includes(item)) {
-    historyItems.unshift(item);
-    historyItems = historyItems.slice(0, 8);
-    show("history", historyItems.join("\n"));
-    document.getElementById("history").style.whiteSpace = "pre-line";
-  }
+
+  const result=window.GPT6SignalEngine.analisar(marketCandles);
+
+  show("signal",result.sinal||"AGUARDAR");
+  document.getElementById("signal").className=
+    "signal "+(result.sinal==="CALL"?"good":
+    result.sinal==="PUT"?"bad":"wait");
+
+  show("status","Análise M1 concluída.");
+  show("rsi","RSI: "+(result.rsi??"—"));
+  show("score","Pontuação: "+(result.pontuacao??"—"));
+  show("confidence","Força experimental: "+
+    (result.confianca??"—")+"%");
+  show("reason",result.motivo||"Sem explicação.");
+
+  const item=new Date().toLocaleTimeString("pt-PT")+
+    " — "+(result.sinal||"AGUARDAR")+
+    " — pontos: "+(result.pontuacao??"—");
+
+  historyItems.unshift(item);
+  historyItems=historyItems.slice(0,8);
+  show("history",historyItems.join("\n"));
+  document.getElementById("history").style.whiteSpace="pre-line";
 }
 
 updateMarket();
-setInterval(updateMarket, 60000);
+setInterval(updateMarket,60000);
 </script>
 </body>
 </html>
