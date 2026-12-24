@@ -7,5 +7,16 @@
     "rsi": 33.33,
     "velas": 100,
     "nota": "Regra experimental; não é previsão nem recomendação."
+  },
+  {
+    "data_utc": "2026-12-24T16:35:16.055686+00:00",
+    "ativo": "EUR/USD Forex",
+    "preco": 1.070645,
+    "sinal": "AGUARDAR",
+    "pontuacao": -2,
+    "rsi": 26.7,
+    "velas": 100,
+    "mercado": "aberto",
+    "nota": "Regra experimental; não é previsão nem recomendação."
   }
 ]
