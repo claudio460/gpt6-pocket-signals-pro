@@ -1,0 +1,18 @@
+name: Telegram Chat ID
+
+on:
+  workflow_dispatch:
+
+jobs:
+  get-chat-id:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read Telegram updates
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "Token não encontrado"
+            exit 1
+          fi
+          curl -sS "https://api.telegram.org/bot${BOT_TOKEN}/getUpdates"
