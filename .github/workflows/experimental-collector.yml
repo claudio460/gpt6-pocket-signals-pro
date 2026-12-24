@@ -1,4 +1,5 @@
-name: Recolha experimental EURUSD
+
+name: Recolha automática EURUSD
 
 on:
   schedule:
@@ -11,11 +12,12 @@ permissions:
 jobs:
   recolher:
     runs-on: ubuntu-latest
+
     steps:
       - name: Obter dados EURUSD
         uses: actions/checkout@v4
 
-      - name: Validar mercado e analisar
+      - name: Analisar os dois motores
         run: |
           python - <<'PY'
           import json
@@ -28,7 +30,7 @@ jobs:
           def consultar(url):
               req = urllib.request.Request(
                   url,
-                  headers={"User-Agent": "GPT6-Experimental"}
+                  headers={"User-Agent": "GPT6-Pocket-Signals"}
               )
               with urllib.request.urlopen(req, timeout=30) as r:
                   return json.loads(r.read().decode("utf-8"))
@@ -36,10 +38,10 @@ jobs:
           tick = consultar(BASE + "/EURUSD?allowStale=false")
 
           if tick.get("stale") or tick.get("marketState") != "open":
-              raise SystemExit("Cotacao desatualizada ou mercado fechado")
+              raise SystemExit("Mercado fechado ou cotação desatualizada")
 
           if not isinstance(tick.get("mid"), (int, float)):
-              raise SystemExit("Preco invalido")
+              raise SystemExit("Preço inválido")
 
           params = urllib.parse.urlencode({
               "interval": "1m",
@@ -47,6 +49,7 @@ jobs:
           })
 
           dados = consultar(BASE + "/EURUSD/ohlc?" + params)
+
           bars = [
               b for b in dados.get("bars", [])
               if not b.get("isOpen", False)
@@ -55,8 +58,8 @@ jobs:
           if len(bars) < 60:
               raise SystemExit("Velas insuficientes")
 
-          b = bars[-60:]
-          c = [float(v["close"]) for v in b]
+          bars = bars[-60:]
+          closes = [float(b["close"]) for b in bars]
 
           def ema(values, period):
               k = 2 / (period + 1)
@@ -65,34 +68,95 @@ jobs:
                   result = x * k + result * (1-k)
               return result
 
-          score = 2 if ema(c[-9:], 9) > ema(c[-21:], 21) else -2
+          gains = 0
+          losses = 0
 
-          score += int(float(b[-1]["close"]) > float(b[-1]["open"]))
-          score -= int(float(b[-1]["close"]) < float(b[-1]["open"]))
-          score += int(c[-1] > c[-2])
-          score -= int(c[-1] < c[-2])
-
-          gains = sum(max(c[i]-c[i-1], 0) for i in range(46, 60))
-          losses = sum(max(c[i-1]-c[i], 0) for i in range(46, 60))
+          for i in range(len(closes)-14, len(closes)):
+              change = closes[i] - closes[i-1]
+              if change > 0:
+                  gains += change
+              else:
+                  losses -= change
 
           rsi = 100 if losses == 0 else 100 - 100/(1 + gains/losses)
 
-          if 50 < rsi < 70:
-              score += 2
-          elif 30 < rsi < 50:
-              score -= 2
+          last = bars[-1]
+          previous = bars[-2]
 
-          signal = "PUT" if score <= -5 else "AGUARDAR"
+          # MOTOR ATUAL
+          current_score = 0
 
-          result = {
-              "data_utc": datetime.datetime.now(
-                  datetime.timezone.utc
-              ).isoformat(),
+          ema9 = ema(closes[-40:], 9)
+          ema21 = ema(closes[-60:], 21)
+
+          if ema9 > ema21:
+              current_score += 2
+          elif ema9 < ema21:
+              current_score -= 2
+
+          if float(last["close"]) > float(last["open"]):
+              current_score += 1
+          elif float(last["close"]) < float(last["open"]):
+              current_score -= 1
+
+          if closes[-1] > closes[-2]:
+              current_score += 1
+          elif closes[-1] < closes[-2]:
+              current_score -= 1
+
+          if 52 <= rsi <= 68:
+              current_score += 2
+          elif 32 <= rsi <= 48:
+              current_score -= 2
+
+          current_signal = "AGUARDAR"
+          if current_score >= 4:
+              current_signal = "CALL"
+          elif current_score <= -4:
+              current_signal = "PUT"
+
+          now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+          current_result = {
+              "data_utc": now,
+              "motor": "Motor atual",
               "ativo": "EUR/USD Forex",
               "preco": tick["mid"],
-              "sinal": signal,
-              "pontuacao": score,
+              "sinal": current_signal,
+              "pontuacao": current_score,
               "rsi": round(rsi, 2),
+              "velas": len(bars),
+              "mercado": "aberto",
+              "nota": "Resultado experimental; não é recomendação."
+          }
+
+          # MOTOR EXPERIMENTAL — PUT 03h UTC
+          exp_score = 2 if ema(closes[-9:], 9) > ema(closes[-21:], 21) else -2
+
+          exp_score += int(float(last["close"]) > float(last["open"]))
+          exp_score -= int(float(last["close"]) < float(last["open"]))
+          exp_score += int(closes[-1] > closes[-2])
+          exp_score -= int(closes[-1] < closes[-2])
+
+          exp_gains = sum(max(closes[i]-closes[i-1], 0) for i in range(46, 60))
+          exp_losses = sum(max(closes[i-1]-closes[i], 0) for i in range(46, 60))
+          exp_rsi = 100 if exp_losses == 0 else 100 - 100/(1 + exp_gains/exp_losses)
+
+          if 50 < exp_rsi < 70:
+              exp_score += 2
+          elif 30 < exp_rsi < 50:
+              exp_score -= 2
+
+          exp_signal = "PUT" if exp_score <= -5 else "AGUARDAR"
+
+          experimental_result = {
+              "data_utc": now,
+              "motor": "Motor experimental PUT 03h",
+              "ativo": "EUR/USD Forex",
+              "preco": tick["mid"],
+              "sinal": exp_signal,
+              "pontuacao": exp_score,
+              "rsi": round(exp_rsi, 2),
               "velas": len(bars),
               "mercado": "aberto",
               "nota": "Regra experimental; não é previsão nem recomendação."
@@ -106,13 +170,13 @@ jobs:
           except (FileNotFoundError, json.JSONDecodeError):
               history = []
 
-          history.append(result)
-          history = history[-90:]
+          history.extend([current_result, experimental_result])
+          history = history[-180:]
 
           with open(path, "w", encoding="utf-8") as f:
               json.dump(history, f, indent=2, ensure_ascii=False)
 
-          print(json.dumps(result, indent=2, ensure_ascii=False))
+          print(json.dumps([current_result, experimental_result], indent=2, ensure_ascii=False))
           PY
 
       - name: Guardar histórico
@@ -120,5 +184,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add experimental-history.json
-          git diff --cached --quiet || git commit -m "Guardar resultado experimental"
+          git diff --cached --quiet || git commit -m "Guardar resultados dos dois motores"
           git push
