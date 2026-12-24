@@ -1,5 +1,5 @@
 
-name: Testar OTCharts
+name: Testar BiQuote EURUSD
 
 on:
   workflow_dispatch:
@@ -7,63 +7,56 @@ on:
 jobs:
   testar:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Testar ligação OTCharts
-        env:
-          API_KEY: ${{ secrets.OTCHARTS_API_KEY }}
+      - name: Obter cotacoes e velas
         run: |
           python - <<'PY'
-          import os
           import json
           import urllib.request
           import urllib.parse
           import urllib.error
 
-          key = os.environ.get("API_KEY")
+          BASE = "https://biquote.io/api"
 
-          if not key:
-              raise SystemExit("ERRO: chave OTCHARTS_API_KEY não encontrada")
-
-          params = urllib.parse.urlencode({
-              "venue": "otc",
-              "symbol": "EURUSD_otc",
-              "tf": "60",
-              "limit": "5"
-          })
-
-          url = "https://otcharts.com/v1/candles?" + params
-
-          req = urllib.request.Request(
-              url,
-              headers={
-                  "Authorization": "Bearer " + key,
-                  "User-Agent": "Mozilla/5.0 GPT6-Pocket-Signals",
-                  "Accept": "application/json"
-              }
-          )
+          def consultar(url):
+              req = urllib.request.Request(
+                  url,
+                  headers={"User-Agent": "GPT6-Pocket-Signals/1.0"}
+              )
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.loads(r.read().decode("utf-8"))
 
           try:
-              with urllib.request.urlopen(req, timeout=30) as response:
-                  data = json.loads(response.read().decode("utf-8"))
+              tick = consultar(BASE + "/EURUSD?allowStale=false")
 
-              candles = data.get("candles", [])
+              if tick.get("stale") or tick.get("marketState") != "open":
+                  raise Exception("Cotacao desatualizada ou mercado fechado")
 
-              if not candles:
-                  print(json.dumps(data, indent=2))
-                  raise SystemExit("ERRO: API respondeu sem velas")
+              if not isinstance(tick.get("mid"), (int, float)):
+                  raise Exception("Preco invalido")
 
-              print("LIGACAO OTCHARTS: SUCESSO")
-              print("Ativo: EUR/USD OTC")
-              print("Velas recebidas:", len(candles))
-              print("Ultimo preco:", candles[-1].get("close"))
+              params = urllib.parse.urlencode({
+                  "interval": "1m",
+                  "limit": "60"
+              })
 
-          except urllib.error.HTTPError as error:
-              print("ERRO HTTP:", error.code)
-              print(error.read().decode("utf-8", errors="replace")[:2000])
-              raise SystemExit(1)
+              dados = consultar(BASE + "/EURUSD/ohlc?" + params)
+              velas = [
+                  v for v in dados.get("bars", [])
+                  if not v.get("isOpen", False)
+              ]
 
-          except Exception as error:
-              print("ERRO:", str(error))
+              if len(velas) < 30:
+                  raise Exception("Velas insuficientes")
+
+              print("BIQUOTE: LIGACAO COM SUCESSO")
+              print("Ativo: EUR/USD FOREX - NAO OTC")
+              print("Preco:", tick["mid"])
+              print("Velas de 1 minuto:", len(velas))
+              print("Ultimo fecho:", velas[-1]["close"])
+              print("Dados atuais confirmados.")
+
+          except Exception as e:
+              print("ERRO:", str(e))
               raise SystemExit(1)
           PY
