@@ -38,56 +38,41 @@ jobs:
             const token = process.env.BOT_TOKEN;
             const chatId = process.env.CHAT_ID;
 
-            if (!token) throw new Error("Falta TELEGRAM_BOT_TOKEN");
-            if (!chatId) throw new Error("Falta CHAT_ID");
+            if (!token || !chatId) {
+              throw new Error("Falta configuração do Telegram.");
+            }
 
             const base = "https://biquote.io/api";
+            const response = await fetch(
+              `${base}/EURUSD/ohlc?interval=1m&limit=100`,
+              { headers: { "Accept": "application/json" } }
+            );
 
-            const [tickResponse, candlesResponse] = await Promise.all([
-              fetch(`${base}/EURUSD?allowStale=false`),
-              fetch(`${base}/EURUSD/ohlc?interval=1m&limit=100`)
-            ]);
+            console.log("Velas HTTP:", response.status);
 
-            console.log("Tick HTTP:", tickResponse.status);
-            console.log("Velas HTTP:", candlesResponse.status);
-
-            if (!tickResponse.ok || !candlesResponse.ok) {
-              console.log("BiQuote indisponível. Sem sinal.");
-              return;
+            if (!response.ok) {
+              throw new Error("Não foi possível obter as velas da BiQuote.");
             }
 
-            const tick = await tickResponse.json();
-            const raw = await candlesResponse.json();
-
-            console.log("Estado do mercado:", tick.marketState);
-            console.log("Cotação desatualizada:", tick.stale);
-
-            if (tick.stale || tick.marketState !== "open") {
-              console.log("Mercado fechado ou cotação desatualizada.");
-              return;
-            }
-
-            const source = Array.isArray(raw)
-              ? raw
-              : raw.data || raw.candles || [];
+            const raw = await response.json();
+            const source = Array.isArray(raw.bars) ? raw.bars : [];
 
             const candles = source
               .filter(c => !c.isOpen)
               .map(c => ({
-                close: Number(c.close),
                 open: Number(c.open),
+                close: Number(c.close),
                 time: c.time || c.timestamp || c.openTime
               }))
               .filter(c =>
-                Number.isFinite(c.close) &&
-                Number.isFinite(c.open)
+                Number.isFinite(c.open) &&
+                Number.isFinite(c.close)
               );
 
             console.log("Velas fechadas:", candles.length);
 
             if (candles.length < 60) {
-              console.log("Menos de 60 velas. Sem sinal.");
-              return;
+              throw new Error("Dados insuficientes para análise.");
             }
 
             const closes = candles.map(c => c.close);
@@ -95,11 +80,9 @@ jobs:
             function ema(values, period) {
               const k = 2 / (period + 1);
               let result = values[0];
-
               for (let i = 1; i < values.length; i++) {
                 result = values[i] * k + result * (1 - k);
               }
-
               return result;
             }
 
@@ -128,18 +111,17 @@ jobs:
             const bearish = last.close < last.open;
             const priceUp = last.close > previous.close;
             const priceDown = last.close < previous.close;
-            const movement = Math.abs(last.close - previous.close);
 
             let signal = "AGUARDAR";
 
             if (
               trendUp && bullish && priceUp &&
-              movement > 0 && rsi >= 54 && rsi <= 66
+              rsi >= 54 && rsi <= 66
             ) {
               signal = "CALL";
             } else if (
               trendDown && bearish && priceDown &&
-              movement > 0 && rsi >= 34 && rsi <= 46
+              rsi >= 34 && rsi <= 46
             ) {
               signal = "PUT";
             }
@@ -148,13 +130,11 @@ jobs:
             console.log("Sinal:", signal);
 
             if (signal === "AGUARDAR") {
-              console.log("Sem alerta para enviar.");
+              console.log("Sem sinal. Não enviar.");
               return;
             }
 
-            const candleTime = String(last.time || last.close);
             const statePath = "telegram-state.json";
-
             let old = {};
 
             if (fs.existsSync(statePath)) {
@@ -163,10 +143,10 @@ jobs:
               } catch {}
             }
 
-            const key = `${candleTime}-${signal}`;
+            const key = `${last.time || last.close}-${signal}`;
 
             if (old.lastKey === key) {
-              console.log("Sinal já enviado.");
+              console.log("Este sinal já foi enviado.");
               return;
             }
 
@@ -179,7 +159,7 @@ jobs:
               `Preço: ${last.close}\n` +
               `⚠️ Sinal experimental. Confirma no gráfico.`;
 
-            const response = await fetch(
+            const telegram = await fetch(
               `https://api.telegram.org/bot${token}/sendMessage`,
               {
                 method: "POST",
@@ -191,10 +171,10 @@ jobs:
               }
             );
 
-            const result = await response.json();
+            const result = await telegram.json();
 
-            if (!response.ok || !result.ok) {
-              throw new Error("Erro ao enviar mensagem para Telegram.");
+            if (!telegram.ok || !result.ok) {
+              throw new Error("Erro ao enviar mensagem Telegram.");
             }
 
             fs.writeFileSync(
