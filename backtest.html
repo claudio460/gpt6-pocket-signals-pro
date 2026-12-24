@@ -8,135 +8,76 @@
 body{font-family:Arial;background:#101522;color:white;padding:20px}
 h1{color:#55c7ff}
 .card{background:#1c2638;padding:15px;margin:12px 0;border-radius:10px}
-button{background:#168bd2;color:white;border:0;padding:14px 20px;border-radius:8px;font-size:16px}
+button{background:#168bd2;color:white;border:0;padding:14px 20px;border-radius:8px}
 </style>
 </head>
 <body>
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
 <p>Backtest EUR/USD Forex — M1</p>
-<p>Filtro: CALL +5/+6 | PUT -5/-6</p>
+<p id="filtro">FILTRO ATIVO: CALL +5/+6 | PUT -5/-6</p>
 <button onclick="runTest()">INICIAR BACKTEST</button>
 <div id="resultado" class="card">À espera do teste.</div>
-
 <script>
-function ema(data,period){
- let k=2/(period+1),v=data[0];
- for(let i=1;i<data.length;i++)v=data[i]*k+v*(1-k);
+function ema(a,p){
+ let k=2/(p+1),v=a[0];
+ for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
  return v;
 }
-
-function rsi(data){
- let gains=0,losses=0;
- for(let i=data.length-14;i<data.length;i++){
-  let d=data[i]-data[i-1];
-  if(d>0)gains+=d;
-  else losses-=d;
+function rsi(a){
+ let g=0,l=0;
+ for(let i=a.length-14;i<a.length;i++){
+  let d=a[i]-a[i-1];
+  if(d>0)g+=d;else l-=d;
  }
- if(losses===0)return 100;
- return 100-100/(1+gains/losses);
+ if(l===0)return 100;
+ return 100-100/(1+g/l);
 }
-
-function getScore(bars){
- const c=bars.map(b=>Number(b.close));
- const last=bars[bars.length-1];
- let score=0;
-
- if(ema(c.slice(-9),9)>ema(c.slice(-21),21))score+=2;
- else score-=2;
-
- if(Number(last.close)>Number(last.open))score++;
- else if(Number(last.close)<Number(last.open))score--;
-
- if(c.at(-1)>c.at(-2))score++;
- else if(c.at(-1)<c.at(-2))score--;
-
- const r=rsi(c);
- if(r>50&&r<70)score+=2;
- else if(r<50&&r>30)score-=2;
-
- return score;
+function score(b){
+ let c=b.map(x=>Number(x.close)),z=b[b.length-1],s=0;
+ if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;else s-=2;
+ if(z.close>z.open)s++;else if(z.close<z.open)s--;
+ if(c.at(-1)>c.at(-2))s++;else if(c.at(-1)<c.at(-2))s--;
+ let r=rsi(c);
+ if(r>50&&r<70)s+=2;else if(r<50&&r>30)s-=2;
+ return s;
 }
-
 async function runTest(){
- const out=document.getElementById("resultado");
+ let out=document.getElementById("resultado");
  out.textContent="A obter dados...";
-
  try{
-  const res=await fetch(
-   "https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=1000"
-  );
-  if(!res.ok)throw new Error("HTTP "+res.status);
-
-  const data=await res.json();
-  const bars=data.bars||data;
-
-  if(!Array.isArray(bars)||bars.length<61)
-   throw new Error("Dados insuficientes");
-
-  const stats={
-   CALL:{wins:0,losses:0,ties:0},
-   PUT:{wins:0,losses:0,ties:0}
-  };
-
-  let rejected=0;
-
+  let res=await fetch("https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=1000");
+  if(!res.ok)throw Error("HTTP "+res.status);
+  let d=await res.json(),bars=d.bars||d;
+  if(!Array.isArray(bars)||bars.length<61)throw Error("Dados insuficientes");
+  let st={CALL:{w:0,l:0,t:0},PUT:{w:0,l:0,t:0}};
+  let rejected=0,accepted=0;
   for(let i=60;i<bars.length;i++){
-   const next=bars[i];
-   if(next.isOpen===true)continue;
-
-   const score=getScore(bars.slice(i-60,i));
-   let signal=null;
-
-   if(score>=5)signal="CALL";
-   else if(score<=-5)signal="PUT";
-   else{
-    rejected++;
-    continue;
-   }
-
-   const open=Number(next.open);
-   const close=Number(next.close);
-
-   if(!Number.isFinite(open)||!Number.isFinite(close))continue;
-
-   if(close===open)stats[signal].ties++;
-   else if(
-    (signal==="CALL"&&close>open)||
-    (signal==="PUT"&&close<open)
-   )stats[signal].wins++;
-   else stats[signal].losses++;
+   let n=bars[i];
+   if(n.isOpen===true)continue;
+   let p=score(bars.slice(i-60,i)),sig=null;
+   if(p>=5)sig="CALL";
+   else if(p<=-5)sig="PUT";
+   else{rejected++;continue;}
+   let o=Number(n.open),c=Number(n.close);
+   if(!Number.isFinite(o)||!Number.isFinite(c))continue;
+   accepted++;
+   if(c===o)st[sig].t++;
+   else if((sig==="CALL"&&c>o)||(sig==="PUT"&&c<o))st[sig].w++;
+   else st[sig].l++;
   }
-
-  function show(name){
-   const x=stats[name];
-   const total=x.wins+x.losses+x.ties;
-   const decided=x.wins+x.losses;
-   const rate=decided?
-    (100*x.wins/decided).toFixed(2)+"%":"Sem sinais";
-
-   return `<div class="card">
-   <h2>${name}</h2>
-   Sinais: ${total}<br>
-   Acertos: ${x.wins}<br>
-   Erros: ${x.losses}<br>
-   Empates: ${x.ties}<br>
-   Taxa de acerto: <b>${rate}</b>
-   </div>`;
+  function card(k){
+   let x=st[k],n=x.w+x.l;
+   return `<div class="card"><h2>${k}</h2>
+   Sinais: ${x.w+x.l+x.t}<br>
+   Acertos: ${x.w}<br>Erros: ${x.l}<br>Empates: ${x.t}<br>
+   Taxa de acerto: <b>${n?(100*x.w/n).toFixed(2)+"%":"Sem dados"}</b></div>`;
   }
-
-  out.innerHTML=`
-   <h2>Teste concluído</h2>
-   Velas analisadas: ${bars.length}<br>
-   Sinais fortes: ${stats.CALL.wins+stats.CALL.losses+stats.CALL.ties+
-   stats.PUT.wins+stats.PUT.losses+stats.PUT.ties}<br>
-   Sinais rejeitados: ${rejected}
-   ${show("CALL")}
-   ${show("PUT")}
-  `;
-
- }catch(e){
-  out.textContent="Falha no backtest: "+e.message;
- }
+  out.innerHTML=`<h2>Teste concluído — FILTRO ATIVO</h2>
+  Velas analisadas: ${bars.length}<br>
+  Sinais aceites: ${accepted}<br>
+  Sinais rejeitados: ${rejected}
+  ${card("CALL")}${card("PUT")}`;
+ }catch(e){out.textContent="Erro: "+e.message;}
 }
 </script>
 </body>
