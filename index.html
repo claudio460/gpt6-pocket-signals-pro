@@ -12,10 +12,15 @@ header{text-align:center;padding:12px}
 h1{color:#38d9a9;font-size:23px}
 .card{background:#151e30;padding:17px;border-radius:14px;margin:14px 0}
 button{width:100%;padding:15px;border:0;border-radius:10px;background:#38d9a9;color:#07130f;font-size:16px;font-weight:bold}
+button:disabled{opacity:.6}
 .signal{text-align:center;font-size:30px;font-weight:bold;margin:18px}
 .good{color:#38d9a9}.bad{color:#ff7777}.wait{color:#ffd166}
 small{color:#aab5c8;line-height:1.6}
 .history-item{padding:10px 0;border-bottom:1px solid #344057;font-size:14px;line-height:1.6}
+.stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:#202c42;border-radius:10px;padding:12px}
+.stat strong{display:block;font-size:24px;margin-top:6px}
+.stat-title{color:#aab5c8;font-size:13px}
 </style>
 <script src="signal-engine.js"></script>
 <script src="signal-experimental.js"></script>
@@ -54,6 +59,13 @@ small{color:#aab5c8;line-height:1.6}
 </div>
 
 <div class="card">
+<h3>Estatísticas dos sinais guardados</h3>
+<p id="statsStatus">A carregar estatísticas...</p>
+<div id="stats"></div>
+<p><small>Contagem de sinais registados no histórico. Não representa acertos nem rentabilidade.</small></p>
+</div>
+
+<div class="card">
 <h3>Histórico permanente — recolhas automáticas</h3>
 <p id="historyStatus">A carregar histórico...</p>
 <div id="history">Aguarda...</div>
@@ -88,16 +100,83 @@ function formatDate(value){
  return d.toLocaleString("pt-PT",{timeZone:"Europe/Bucharest"});
 }
 
+function renderStats(items){
+ const box=document.getElementById("stats");
+ box.innerHTML="";
+
+ const groups={};
+
+ items.forEach(item=>{
+  const motor=item.motor||"Motor anterior";
+  if(!groups[motor]){
+   groups[motor]={CALL:0,PUT:0,AGUARDAR:0,total:0};
+  }
+
+  const signal=String(item.sinal||"").toUpperCase();
+  if(["CALL","PUT","AGUARDAR"].includes(signal)){
+   groups[motor][signal]++;
+   groups[motor].total++;
+  }
+ });
+
+ const names=Object.keys(groups);
+
+ if(names.length===0){
+  box.textContent="Ainda não existem sinais registados.";
+  return;
+ }
+
+ names.forEach(name=>{
+  const data=groups[name];
+  const section=document.createElement("div");
+  section.style.marginTop="14px";
+
+  const heading=document.createElement("h4");
+  heading.textContent=name;
+  section.appendChild(heading);
+
+  const grid=document.createElement("div");
+  grid.className="stat-grid";
+
+  [
+   ["Total",data.total],
+   ["CALL",data.CALL],
+   ["PUT",data.PUT],
+   ["AGUARDAR",data.AGUARDAR]
+  ].forEach(([label,value])=>{
+   const cell=document.createElement("div");
+   cell.className="stat";
+
+   const title=document.createElement("span");
+   title.className="stat-title";
+   title.textContent=label;
+
+   const number=document.createElement("strong");
+   number.textContent=value;
+
+   cell.appendChild(title);
+   cell.appendChild(number);
+   grid.appendChild(cell);
+  });
+
+  section.appendChild(grid);
+  box.appendChild(section);
+ });
+}
+
 async function loadPermanentHistory(){
  const box=document.getElementById("history");
  try{
   const response=await fetch(HISTORY_URL+"?t="+Date.now(),{cache:"no-store"});
   if(!response.ok) throw new Error("Histórico indisponível.");
-  const items=await response.json();
 
+  const items=await response.json();
   if(!Array.isArray(items)) throw new Error("Formato de histórico inválido.");
 
   show("historyStatus",items.length+" recolhas guardadas no GitHub.");
+  show("statsStatus","Estatísticas atualizadas com o histórico.");
+
+  renderStats(items);
 
   if(items.length===0){
    box.textContent="Ainda não existem recolhas.";
@@ -134,6 +213,7 @@ async function loadPermanentHistory(){
   });
  }catch(error){
   show("historyStatus","Não foi possível carregar o histórico.");
+  show("statsStatus","Estatísticas indisponíveis.");
   box.textContent=error.message;
  }
 }
