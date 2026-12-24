@@ -30,15 +30,21 @@
     return 100 - 100 / (1 + gains / losses);
   }
 
+  function aguardar(motivo, rsi = null, score = 0) {
+    return {
+      sinal: "AGUARDAR",
+      pontuacao: score,
+      confianca: 0,
+      rsi: rsi === null ? null : Number(rsi.toFixed(1)),
+      motivo: motivo,
+      periodo: "M1",
+      expiracao: "1 minuto"
+    };
+  }
+
   function analisar(velas) {
     if (!Array.isArray(velas) || velas.length < 60) {
-      return {
-        sinal: "AGUARDAR",
-        pontuacao: 0,
-        confianca: 0,
-        rsi: null,
-        motivo: "São necessárias 60 velas."
-      };
+      return aguardar("São necessárias pelo menos 60 velas.");
     }
 
     const candles = velas.map(v => ({
@@ -57,13 +63,7 @@
       v.high < Math.max(v.open, v.close) ||
       v.low > Math.min(v.open, v.close)
     )) {
-      return {
-        sinal: "AGUARDAR",
-        pontuacao: 0,
-        confianca: 0,
-        rsi: null,
-        motivo: "Velas inválidas."
-      };
+      return aguardar("Foram encontradas velas inválidas.");
     }
 
     const closes = candles.map(v => v.close);
@@ -74,52 +74,92 @@
     const ema21 = ema(closes.slice(-60), 21);
     const rsi = calcularRSI(closes);
 
-    let score = 0;
+    const recent = candles.slice(-11, -1);
+
+    const averageRange = recent.reduce(
+      (sum, candle) => sum + (candle.high - candle.low),
+      0
+    ) / recent.length;
+
+    const candleRange = last.high - last.low;
+    const candleBody = Math.abs(last.close - last.open);
+    const minimumBody = averageRange * 0.25;
+    const minimumTrend = averageRange * 0.08;
+
+    const trendUp = ema9 > ema21;
+    const trendDown = ema9 < ema21;
+
+    const bullishCandle = last.close > last.open;
+    const bearishCandle = last.close < last.open;
+
+    const priceUp = last.close > previous.close;
+    const priceDown = last.close < previous.close;
+
+    const strongMovement =
+      candleRange > 0 &&
+      candleBody >= minimumBody;
+
+    const strongTrend =
+      Math.abs(ema9 - ema21) >= minimumTrend;
+
     const reasons = [];
 
-    if (ema9 > ema21) {
-      score += 2;
-      reasons.push("Tendência de alta");
-    } else if (ema9 < ema21) {
-      score -= 2;
-      reasons.push("Tendência de baixa");
-    }
+    if (trendUp) reasons.push("Tendência de alta");
+    else if (trendDown) reasons.push("Tendência de baixa");
+    else reasons.push("Tendência indefinida");
 
-    if (last.close > last.open) {
-      score++;
-      reasons.push("Vela positiva");
-    } else if (last.close < last.open) {
-      score--;
-      reasons.push("Vela negativa");
-    }
+    if (bullishCandle) reasons.push("Vela positiva");
+    else if (bearishCandle) reasons.push("Vela negativa");
+    else reasons.push("Vela sem direção");
 
-    if (last.close > previous.close) score++;
-    else if (last.close < previous.close) score--;
+    if (strongMovement) reasons.push("Movimento suficiente");
+    else reasons.push("Movimento fraco");
 
-    if (rsi >= 52 && rsi <= 68) {
-      score += 2;
-      reasons.push("RSI confirma alta");
-    } else if (rsi >= 32 && rsi <= 48) {
-      score -= 2;
-      reasons.push("RSI confirma baixa");
-    } else {
-      reasons.push("RSI sem confirmação");
-    }
+    if (strongTrend) reasons.push("Tendência com força");
+    else reasons.push("Tendência sem força suficiente");
 
     let sinal = "AGUARDAR";
+    let score = 0;
+    let confianca = 0;
 
-    if (score >= 4) sinal = "CALL";
-    if (score <= -4) sinal = "PUT";
+    const callConfirmed =
+      trendUp &&
+      strongTrend &&
+      bullishCandle &&
+      priceUp &&
+      strongMovement &&
+      rsi >= 54 &&
+      rsi <= 66;
 
-    const confianca = Math.min(
-      95,
-      Math.round(Math.abs(score) / 6 * 100)
-    );
+    const putConfirmed =
+      trendDown &&
+      strongTrend &&
+      bearishCandle &&
+      priceDown &&
+      strongMovement &&
+      rsi >= 34 &&
+      rsi <= 46;
+
+    if (callConfirmed) {
+      sinal = "CALL";
+      score = 6;
+      confianca = 85;
+      reasons.push("RSI confirma alta");
+      reasons.push("Todos os filtros alinhados");
+    } else if (putConfirmed) {
+      sinal = "PUT";
+      score = -6;
+      confianca = 85;
+      reasons.push("RSI confirma baixa");
+      reasons.push("Todos os filtros alinhados");
+    } else {
+      reasons.push("Filtros não alinhados");
+    }
 
     return {
       sinal,
       pontuacao: score,
-      confianca: sinal === "AGUARDAR" ? 0 : confianca,
+      confianca,
       rsi: Number(rsi.toFixed(1)),
       motivo: reasons.join(" · "),
       periodo: "M1",
