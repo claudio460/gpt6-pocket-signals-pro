@@ -1,0 +1,10 @@
+{
+  "name": "GPT-6 Pocket Signals PRO",
+  "short_name": "GPT6 Signals",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090e19",
+  "theme_color": "#090e19",
+  "description": "Assistente de análise de sinais EUR/USD OTC",
+  "icons": []
+}
