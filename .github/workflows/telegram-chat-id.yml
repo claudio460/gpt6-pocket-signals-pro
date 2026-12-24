@@ -11,8 +11,10 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
         run: |
-          if [ -z "$BOT_TOKEN" ]; then
+          TOKEN="$(printf '%s' "$BOT_TOKEN" | tr -d '\r\n ')"
+          if [ -z "$TOKEN" ]; then
             echo "Token não encontrado"
             exit 1
           fi
-          curl -sS "https://api.telegram.org/bot${BOT_TOKEN}/getUpdates"
+          curl --fail --silent --show-error \
+            "https://api.telegram.org/bot${TOKEN}/getUpdates"
