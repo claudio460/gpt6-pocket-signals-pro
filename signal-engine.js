@@ -30,13 +30,13 @@
     return 100 - 100 / (1 + gains / losses);
   }
 
-  function aguardar(motivo, rsi = null, score = 0) {
+  function aguardar(motivo, rsi = null) {
     return {
       sinal: "AGUARDAR",
-      pontuacao: score,
+      pontuacao: 0,
       confianca: 0,
       rsi: rsi === null ? null : Number(rsi.toFixed(1)),
-      motivo: motivo,
+      motivo,
       periodo: "M1",
       expiracao: "1 minuto"
     };
@@ -84,7 +84,6 @@
     const candleRange = last.high - last.low;
     const candleBody = Math.abs(last.close - last.open);
 
-    // Filtro de movimento ajustado: anteriormente era 25%.
     const minimumBody = averageRange * 0.15;
     const minimumTrend = averageRange * 0.08;
 
@@ -104,58 +103,94 @@
     const strongTrend =
       Math.abs(ema9 - ema21) >= minimumTrend;
 
+    const rsiCall = rsi >= 54 && rsi <= 66;
+    const rsiPut = rsi >= 34 && rsi <= 46;
+
     const reasons = [];
 
-    if (trendUp) reasons.push("Tendência de alta");
-    else if (trendDown) reasons.push("Tendência de baixa");
-    else reasons.push("Tendência indefinida");
+    // Diagnóstico da tendência
+    if (trendUp) {
+      reasons.push("Tendência de alta: SIM");
+    } else {
+      reasons.push("Tendência de alta: NÃO");
+    }
 
-    if (bullishCandle) reasons.push("Vela positiva");
-    else if (bearishCandle) reasons.push("Vela negativa");
-    else reasons.push("Vela sem direção");
+    if (trendDown) {
+      reasons.push("Tendência de baixa: SIM");
+    } else {
+      reasons.push("Tendência de baixa: NÃO");
+    }
 
-    if (strongMovement) reasons.push("Movimento suficiente");
-    else reasons.push("Movimento fraco");
+    // Diagnóstico da vela
+    reasons.push(
+      "Vela positiva: " + (bullishCandle ? "SIM" : "NÃO")
+    );
 
-    if (strongTrend) reasons.push("Tendência com força");
-    else reasons.push("Tendência sem força suficiente");
+    reasons.push(
+      "Vela negativa: " + (bearishCandle ? "SIM" : "NÃO")
+    );
 
-    let sinal = "AGUARDAR";
-    let score = 0;
-    let confianca = 0;
+    // Diagnóstico do movimento
+    reasons.push(
+      "Movimento suficiente: " + (strongMovement ? "SIM" : "NÃO")
+    );
 
+    reasons.push(
+      "Tendência com força: " + (strongTrend ? "SIM" : "NÃO")
+    );
+
+    // Diagnóstico do preço
+    reasons.push(
+      "Preço acima da vela anterior: " + (priceUp ? "SIM" : "NÃO")
+    );
+
+    reasons.push(
+      "Preço abaixo da vela anterior: " + (priceDown ? "SIM" : "NÃO")
+    );
+
+    // Diagnóstico do RSI
+    reasons.push(
+      "RSI CALL confirmado (54-66): " + (rsiCall ? "SIM" : "NÃO")
+    );
+
+    reasons.push(
+      "RSI PUT confirmado (34-46): " + (rsiPut ? "SIM" : "NÃO")
+    );
+
+    // Confirmação completa de CALL
     const callConfirmed =
       trendUp &&
       strongTrend &&
       bullishCandle &&
       priceUp &&
       strongMovement &&
-      rsi >= 54 &&
-      rsi <= 66;
+      rsiCall;
 
+    // Confirmação completa de PUT
     const putConfirmed =
       trendDown &&
       strongTrend &&
       bearishCandle &&
       priceDown &&
       strongMovement &&
-      rsi >= 34 &&
-      rsi <= 46;
+      rsiPut;
+
+    let sinal = "AGUARDAR";
+    let score = 0;
+    let confianca = 0;
 
     if (callConfirmed) {
       sinal = "CALL";
       score = 6;
       confianca = 85;
-      reasons.push("RSI confirma alta");
-      reasons.push("Todos os filtros alinhados");
+      reasons.push("TODOS OS FILTROS CALL ALINHADOS");
     } else if (putConfirmed) {
       sinal = "PUT";
       score = -6;
       confianca = 85;
-      reasons.push("RSI confirma baixa");
-      reasons.push("Todos os filtros alinhados");
+      reasons.push("TODOS OS FILTROS PUT ALINHADOS");
     } else {
-      reasons.push("Filtros não alinhados");
+      reasons.push("AGUARDAR: falta pelo menos uma confirmação");
     }
 
     return {
