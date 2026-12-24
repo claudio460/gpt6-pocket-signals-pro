@@ -42,5 +42,33 @@
     "velas": 60,
     "mercado": "aberto",
     "nota": "Regra experimental; não é previsão nem recomendação."
+  },
+  {
+    "data_utc": "2026-12-24T17:46:57.781257+00:00",
+    "motor": "Motor atual",
+    "ativo": "EUR/USD Forex",
+    "preco": 1.071165,
+    "sinal": "PUT",
+    "pontuacao": -6,
+    "rsi": 46.62,
+    "velas": 60,
+    "mercado": "aberto",
+    "nota": "Resultado experimental; não é recomendação.",
+    "preco_saida": 1.071065,
+    "resultado": "ACERTO"
+  },
+  {
+    "data_utc": "2026-12-24T17:46:57.781257+00:00",
+    "motor": "Motor experimental PUT 03h",
+    "ativo": "EUR/USD Forex",
+    "preco": 1.071165,
+    "sinal": "PUT",
+    "pontuacao": -6,
+    "rsi": 46.62,
+    "velas": 60,
+    "mercado": "aberto",
+    "nota": "Regra experimental; não é previsão nem recomendação.",
+    "preco_saida": 1.071065,
+    "resultado": "ACERTO"
   }
 ]
