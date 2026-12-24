@@ -4,31 +4,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GPT-6 Análise por Horário</title>
+<title>GPT-6 Validação por Horário</title>
 <style>
-body{font-family:Arial;background:#101522;color:white;padding:16px;max-width:850px;margin:auto}
+body{font-family:Arial;background:#101522;color:white;padding:16px;max-width:950px;margin:auto}
 h1{color:#55c7ff;font-size:23px}
 .card{background:#1c2638;padding:15px;margin:12px 0;border-radius:10px}
 button{background:#168bd2;color:white;border:0;padding:13px 18px;border-radius:8px;font-size:16px;margin:10px 0}
 input{font-size:16px;margin:10px 0;max-width:100%}
 small{color:#c3cede}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:9px 5px;border-bottom:1px solid #40506a;text-align:center}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:8px 5px;border-bottom:1px solid #40506a;text-align:center}
 th{color:#55c7ff}
 .wrap{overflow-x:auto}
+.good{color:#55df9b}
+.bad{color:#ff8585}
 </style>
 </head>
 <body>
 
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
-<p>ANÁLISE POR HORÁRIO — EUR/USD M1</p>
+<p>VALIDAÇÃO POR HORÁRIO — EUR/USD M1</p>
 
 <div class="card">
 <strong>Passo 1 — Dados históricos</strong>
 <p>Seleciona o CSV EUR/USD M1 da HistData ou Dukascopy.</p>
 <input id="csvFile" type="file" accept=".csv,text/csv">
 <p id="fileInfo">Nenhum ficheiro selecionado.</p>
-<button onclick="runHours()">ANALISAR HORÁRIOS</button>
+<button onclick="runHours()">INICIAR VALIDAÇÃO 70/30</button>
 </div>
 
 <div id="resultado" class="card">À espera do ficheiro CSV.</div>
@@ -52,7 +54,8 @@ function rsi(a){
 }
 
 function score(b){
- const c=b.map(x=>x.close),z=b[b.length-1];
+ const c=b.map(x=>x.close);
+ const z=b[b.length-1];
  let s=0;
 
  if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;
@@ -71,29 +74,22 @@ function score(b){
  return s;
 }
 
-/* CORREÇÃO: identifica a hora depois da data YYYYMMDD */
 function getHour(value){
  const s=String(value||'').trim();
 
- // HistData: 20250101 170000
  let m=s.match(/^\d{8}\s+(\d{2})\d{4}$/);
-
  if(m){
   const h=Number(m[1]);
   if(h>=0&&h<=23)return h;
  }
 
- // Formatos com hora: 17:00 ou 17:00:00
  let t=s.match(/(?:^|\s)(\d{2}):(\d{2})(?::(\d{2}))?/);
-
  if(t){
   const h=Number(t[1]);
   if(h>=0&&h<=23)return h;
  }
 
- // Formato ISO: 2025-01-01T17:00:00
  let iso=s.match(/T(\d{2}):(\d{2})/);
-
  if(iso){
   const h=Number(iso[1]);
   if(h>=0&&h<=23)return h;
@@ -111,20 +107,18 @@ function parseCSV(txt){
  const bars=[];
  const first=lines[0].trim();
 
- // HistData: timestamp;open;high;low;close;volume
  if(first.includes(';')){
   for(const line of lines){
    const a=line.trim().split(';');
    if(a.length<5)continue;
 
    const hour=getHour(a[0]);
-
    const b={
     open:Number(a[1]),
     high:Number(a[2]),
     low:Number(a[3]),
     close:Number(a[4]),
-    hour
+    hour:hour
    };
 
    if(hour!==null&&
@@ -158,7 +152,7 @@ function parseCSV(txt){
   }
 
   if(timeIndex===-1&&dateIndex===-1)
-   throw Error("Não encontrei a coluna de data/hora no CSV.");
+   throw Error("Não encontrei a coluna de data/hora.");
 
   for(let i=1;i<lines.length;i++){
    const a=lines[i].split(',');
@@ -177,7 +171,7 @@ function parseCSV(txt){
     high:Number(a[ix.high]),
     low:Number(a[ix.low]),
     close:Number(a[ix.close]),
-    hour
+    hour:hour
    };
 
    if(hour!==null&&
@@ -187,8 +181,8 @@ function parseCSV(txt){
   }
  }
 
- if(bars.length<100)
-  throw Error("Não foram encontradas 100 velas válidas com hora.");
+ if(bars.length<1000)
+  throw Error("São necessárias pelo menos 1000 velas válidas.");
 
  return bars;
 }
@@ -202,13 +196,48 @@ function rate(x){
  return n?100*x.w/n:0;
 }
 
+function addSignal(x,sig,current,next){
+ if(sig==='CALL')x.call++;
+ else x.put++;
+
+ // Resultado da vela seguinte ao sinal
+ if(next.close===next.open){
+  x.t++;
+ }else if(
+  (sig==='CALL'&&next.close>next.open)||
+  (sig==='PUT'&&next.close<next.open)
+ ){
+  x.w++;
+ }else{
+  x.l++;
+ }
+}
+
 document.getElementById('csvFile').addEventListener('change',e=>{
  const f=e.target.files[0];
-
  document.getElementById('fileInfo').textContent=
  f?f.name+' — '+Math.round(f.size/1024)+' KB':
  'Nenhum ficheiro selecionado.';
 });
+
+function row(h,train,valid){
+ const tr=train[h];
+ const va=valid[h];
+
+ return '<tr>'+
+ '<td>'+String(h).padStart(2,'0')+':00</td>'+
+ '<td>'+ (tr.call+tr.put) +'</td>'+
+ '<td>'+tr.w+'</td>'+
+ '<td>'+tr.l+'</td>'+
+ '<td>'+tr.t+'</td>'+
+ '<td><b>'+rate(tr).toFixed(2)+'%</b></td>'+
+ '<td>'+ (va.call+va.put) +'</td>'+
+ '<td>'+va.w+'</td>'+
+ '<td>'+va.l+'</td>'+
+ '<td>'+va.t+'</td>'+
+ '<td><b>'+rate(va).toFixed(2)+'%</b></td>'+
+ '</tr>';
+}
 
 async function runHours(){
  const out=document.getElementById('resultado');
@@ -219,94 +248,107 @@ async function runHours(){
   return;
  }
 
- out.textContent='A analisar os horários...';
+ out.textContent='A analisar e validar os horários...';
 
  try{
   const bars=parseCSV(await file.text());
-  const hours=Array.from({length:24},()=>empty());
 
-  for(let i=60;i<bars.length;i++){
+  const split=Math.floor(bars.length*0.70);
+  const train=Array.from({length:24},()=>empty());
+  const valid=Array.from({length:24},()=>empty());
+
+  let totalTrain=empty();
+  let totalValid=empty();
+
+  // Começa com 60 velas anteriores para calcular indicadores.
+  // O sinal é calculado antes da vela seguinte.
+  for(let i=60;i<bars.length-1;i++){
    const p=score(bars.slice(i-60,i));
    let sig=null;
 
-   // Filtro escolhido no otimizador
    if(p>=6)sig='CALL';
    else if(p<=-5)sig='PUT';
 
    if(!sig)continue;
 
-   const x=hours[bars[i].hour];
+   const h=bars[i].hour;
+   const next=bars[i+1];
 
-   if(sig==='CALL')x.call++;
-   else x.put++;
-
-   // Avalia a vela seguinte ao sinal
-   const o=bars[i].open;
-   const c=bars[i].close;
-
-   if(c===o)x.t++;
-   else if((sig==='CALL'&&c>o)||(sig==='PUT'&&c<o))
-    x.w++;
-   else
-    x.l++;
+   if(i<split){
+    addSignal(train[h],sig,bars[i],next);
+    addSignal(totalTrain,sig,bars[i],next);
+   }else{
+    addSignal(valid[h],sig,bars[i],next);
+    addSignal(totalValid,sig,bars[i],next);
+   }
   }
 
-  let total=empty();
-  let active=[];
+  // Escolhe os cinco melhores apenas com os dados de treino.
+  const ranked=[];
 
-  hours.forEach((x,h)=>{
-   total.w+=x.w;
-   total.l+=x.l;
-   total.t+=x.t;
-   total.call+=x.call;
-   total.put+=x.put;
-
-   if(x.w+x.l+x.t>0)
-    active.push({h,x});
-  });
-
-  active.sort((a,b)=>rate(b.x)-rate(a.x));
-
-  function row(item){
-   const x=item.x;
-
-   return '<tr><td>'+String(item.h).padStart(2,'0')+':00</td>'+
-   '<td>'+(x.call+x.put)+'</td>'+
-   '<td>'+x.call+'</td>'+
-   '<td>'+x.put+'</td>'+
-   '<td>'+x.w+'</td>'+
-   '<td>'+x.l+'</td>'+
-   '<td>'+x.t+'</td>'+
-   '<td><b>'+rate(x).toFixed(2)+'%</b></td></tr>';
+  for(let h=0;h<24;h++){
+   if(train[h].w+train[h].l>=100){
+    ranked.push({h:h,x:train[h]});
+   }
   }
 
-  const best=active.filter(a=>a.x.w+a.x.l>=100);
-  const top=best.slice(0,5);
+  ranked.sort((a,b)=>rate(b.x)-rate(a.x));
+  const top=ranked.slice(0,5);
 
-  out.innerHTML=
-   '<h2>Análise concluída</h2>'+
+  let html=
+   '<h2>Validação concluída</h2>'+
    '<p>Velas analisadas: <b>'+bars.length.toLocaleString('pt-PT')+'</b></p>'+
-   '<p>Filtro usado: CALL +6 / PUT -5</p>'+
-   '<div class="card"><h3>Resultado geral</h3>'+
-   'Acertos: '+total.w+'<br>'+
-   'Erros: '+total.l+'<br>'+
-   'Empates: '+total.t+'<br>'+
-   'Taxa geral: <b>'+rate(total).toFixed(2)+'%</b></div>'+
-   '<h3>5 melhores horários (mínimo 100 resultados sem empate)</h3>'+
-   (top.length?
-    '<div class="wrap"><table><tr>'+
-    '<th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th>'+
-    '<th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
-    top.map(row).join('')+'</table></div>':
-    'Ainda não há horários com 100 resultados.')+
-   '<h3>Todos os horários</h3>'+
+   '<p>Treino: <b>70%</b> ('+split.toLocaleString('pt-PT')+' velas)</p>'+
+   '<p>Validação: <b>30%</b> ('+(bars.length-split).toLocaleString('pt-PT')+' velas)</p>'+
+   '<p>Filtro: CALL +6 / PUT -5</p>'+
+   '<div class="card"><h3>Resultado do treino</h3>'+
+   'Sinais: '+(totalTrain.call+totalTrain.put)+'<br>'+
+   'Acertos: '+totalTrain.w+'<br>'+
+   'Erros: '+totalTrain.l+'<br>'+
+   'Empates: '+totalTrain.t+'<br>'+
+   'Taxa: <b>'+rate(totalTrain).toFixed(2)+'%</b></div>'+
+   '<div class="card"><h3>Resultado da validação</h3>'+
+   'Sinais: '+(totalValid.call+totalValid.put)+'<br>'+
+   'Acertos: '+totalValid.w+'<br>'+
+   'Erros: '+totalValid.l+'<br>'+
+   'Empates: '+totalValid.t+'<br>'+
+   'Taxa: <b>'+rate(totalValid).toFixed(2)+'%</b></div>';
+
+  html+='<h3>5 melhores horários no treino</h3>';
+
+  if(top.length){
+   html+='<div class="wrap"><table><tr>'+
+    '<th>Hora</th><th>Sinais treino</th><th>Acertos</th>'+
+    '<th>Erros</th><th>Emp.</th><th>Taxa treino</th>'+
+    '<th>Sinais validação</th><th>Acertos</th>'+
+    '<th>Erros</th><th>Emp.</th><th>Taxa validação</th>'+
+    '</tr>'+
+    top.map(a=>row(a.h,train,valid)).join('')+
+    '</table></div>';
+  }else{
+   html+='<p>Não existem horários com 100 resultados no treino.</p>';
+  }
+
+  html+='<h3>Todos os horários</h3>'+
    '<div class="wrap"><table><tr>'+
-   '<th>Hora</th><th>Sinais</th><th>CALL</th><th>PUT</th>'+
-   '<th>Acertos</th><th>Erros</th><th>Emp.</th><th>Taxa</th></tr>'+
-   active.sort((a,b)=>a.h-b.h).map(row).join('')+
-   '</table></div>'+
-   '<p><small>As horas são as indicadas no próprio CSV. Confirma o fuso horário antes de comparar com a hora da corretora.</small></p>'+
-   '<p><small>Resultado experimental. Não inclui spread, atrasos ou pagamentos da corretora. Uma hora com melhor resultado histórico não garante vantagem futura.</small></p>';
+   '<th>Hora</th><th>Sinais treino</th><th>Acertos</th>'+
+   '<th>Erros</th><th>Emp.</th><th>Taxa treino</th>'+
+   '<th>Sinais validação</th><th>Acertos</th>'+
+   '<th>Erros</th><th>Emp.</th><th>Taxa validação</th>'+
+   '</tr>';
+
+  for(let h=0;h<24;h++){
+   if(train[h].call+train[h].put+valid[h].call+valid[h].put>0){
+    html+=row(h,train,valid);
+   }
+  }
+
+  html+='</table></div>'+
+   '<p><small>A taxa exclui empates. Os melhores horários são escolhidos apenas no treino; a validação usa os 30% finais, sem escolher novamente os horários.</small></p>'+
+   '<p><small>O resultado avalia a direção da vela seguinte. Não inclui spread, slippage, latência ou pagamentos da corretora. Resultados históricos não garantem resultados futuros.</small></p>'+
+   '<p><small>As horas são as indicadas no CSV. Confirma o fuso horário antes de comparar com a corretora.</small></p>';
+
+  out.innerHTML=html;
 
  }catch(e){
   out.textContent='Erro: '+e.message;
