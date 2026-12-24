@@ -75,6 +75,13 @@ small{color:#aab5c8;line-height:1.6}
 </div>
 
 <div class="card">
+<h3>Resumo geral acumulado</h3>
+<p id="overallStatus">A carregar resumo geral...</p>
+<div id="overallSummary" class="stat-grid"></div>
+<p><small>Resumo de todos os registos guardados, somando os motores. Registos de motores diferentes podem corresponder ao mesmo movimento do mercado.</small></p>
+</div>
+
+<div class="card">
 <h3>Histórico permanente — recolhas automáticas</h3>
 <p id="historyStatus">A carregar histórico...</p>
 <div id="history">Aguarda...</div>
@@ -121,6 +128,19 @@ function getDayKey(value){
  return p.year+"-"+p.month+"-"+p.day;
 }
 
+function makeStat(label,value){
+ const cell=document.createElement("div");
+ cell.className="stat";
+ const title=document.createElement("span");
+ title.className="stat-title";
+ title.textContent=label;
+ const number=document.createElement("strong");
+ number.textContent=value;
+ cell.appendChild(title);
+ cell.appendChild(number);
+ return cell;
+}
+
 function renderStats(items){
  const box=document.getElementById("stats");
  box.innerHTML="";
@@ -165,16 +185,7 @@ function renderStats(items){
    ["EMPATES",d.EMPATE],["PENDENTES",d.PENDENTE],
    ["Percentagem de acerto",pct]
   ].forEach(([label,value])=>{
-   const cell=document.createElement("div");
-   cell.className="stat";
-   const title=document.createElement("span");
-   title.className="stat-title";
-   title.textContent=label;
-   const number=document.createElement("strong");
-   number.textContent=value;
-   cell.appendChild(title);
-   cell.appendChild(number);
-   grid.appendChild(cell);
+   grid.appendChild(makeStat(label,value));
   });
   section.appendChild(grid);
   box.appendChild(section);
@@ -248,6 +259,59 @@ function renderDailyReport(items){
  });
 }
 
+function renderOverallSummary(items){
+ const box=document.getElementById("overallSummary");
+ box.innerHTML="";
+
+ const totals={
+  sinais:0,
+  acertos:0,
+  erros:0,
+  empates:0,
+  pendentes:0,
+  call:0,
+  put:0,
+  aguardar:0
+ };
+
+ items.forEach(item=>{
+  const signal=String(item.sinal||"").toUpperCase();
+  const result=String(item.resultado||"").toUpperCase();
+
+  if(["CALL","PUT","AGUARDAR"].includes(signal)){
+   totals.sinais++;
+   if(signal==="CALL") totals.call++;
+   if(signal==="PUT") totals.put++;
+   if(signal==="AGUARDAR") totals.aguardar++;
+  }
+
+  if(result==="ACERTO") totals.acertos++;
+  if(result==="ERRO") totals.erros++;
+  if(result==="EMPATE") totals.empates++;
+  if(result==="PENDENTE") totals.pendentes++;
+ });
+
+ const avaliados=totals.acertos+totals.erros;
+ const precisao=avaliados?
+  (totals.acertos/avaliados*100).toFixed(1)+"%":"—";
+
+ show("overallStatus",items.length+" registos analisados em todos os dias.");
+
+ [
+  ["Total de sinais",totals.sinais],
+  ["CALL",totals.call],
+  ["PUT",totals.put],
+  ["AGUARDAR",totals.aguardar],
+  ["ACERTOS",totals.acertos],
+  ["ERROS",totals.erros],
+  ["EMPATES",totals.empates],
+  ["PENDENTES",totals.pendentes],
+  ["Precisão geral",precisao]
+ ].forEach(([label,value])=>{
+  box.appendChild(makeStat(label,value));
+ });
+}
+
 async function loadPermanentHistory(){
  const box=document.getElementById("history");
  try{
@@ -260,6 +324,7 @@ async function loadPermanentHistory(){
   show("statsStatus","Estatísticas atualizadas com o histórico.");
   renderStats(items);
   renderDailyReport(items);
+  renderOverallSummary(items);
 
   if(!items.length){
    box.textContent="Ainda não existem recolhas.";
@@ -301,6 +366,7 @@ async function loadPermanentHistory(){
   show("historyStatus","Não foi possível carregar o histórico.");
   show("statsStatus","Estatísticas indisponíveis.");
   show("dailyStatus","Relatório diário indisponível.");
+  show("overallStatus","Resumo geral indisponível.");
   box.textContent=error.message;
  }
 }
