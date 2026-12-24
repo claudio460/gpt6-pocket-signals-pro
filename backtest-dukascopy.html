@@ -3,74 +3,179 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GPT-6 Backtest Dukascopy</title>
+<title>GPT-6 Backtest</title>
 <style>
-body{font-family:Arial,sans-serif;background:#101522;color:#fff;padding:18px;max-width:760px;margin:auto}
-h1{color:#55c7ff;font-size:24px}.card{background:#1c2638;padding:15px;margin:12px 0;border-radius:10px}
-button,input{font-size:16px;margin:8px 0}button{background:#168bd2;color:white;border:0;padding:13px 18px;border-radius:8px}
+body{font-family:Arial;background:#101522;color:white;padding:18px;max-width:760px;margin:auto}
+h1{color:#55c7ff;font-size:24px}
+.card{background:#1c2638;padding:15px;margin:12px 0;border-radius:10px}
+button,input{font-size:16px;margin:8px 0}
+button{background:#168bd2;color:white;border:0;padding:13px 18px;border-radius:8px}
 small{color:#c3cede}
 </style>
 </head>
 <body>
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
-<p>Backtest EUR/USD Forex — M1 — Dukascopy</p>
+<p>Backtest EUR/USD Forex — M1 — HistData / Dukascopy</p>
+
 <div class="card">
-<strong>Passo 1 — Descarregar os dados</strong>
-<p>Abre <a href="https://www.dukascopy-node.app/instrument/eurusd" target="_blank" rel="noopener" style="color:#55c7ff">Dukascopy EUR/USD</a> e escolhe timeframe M1, datas e formato CSV.</p>
-<small>Começa com um período de 30 dias.</small>
+<strong>Passo 1 — Dados históricos</strong>
+<p>Escolhe um ficheiro EUR/USD M1 da HistData ou Dukascopy.</p>
 </div>
+
 <div class="card">
-<strong>Passo 2 — Escolher o ficheiro CSV</strong><br>
+<strong>Passo 2 — Escolher CSV</strong><br>
 <input id="csvFile" type="file" accept=".csv,text/csv">
 <p id="fileInfo">Nenhum ficheiro selecionado.</p>
 <button onclick="runTest()">INICIAR BACKTEST</button>
 </div>
+
 <div id="resultado" class="card">À espera do ficheiro CSV.</div>
+
 <script>
-function ema(a,p){let k=2/(p+1),v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v;}
-function rsi(a){let g=0,l=0;for(let i=a.length-14;i<a.length;i++){let d=a[i]-a[i-1];if(d>0)g+=d;else l-=d;}if(l===0)return 100;return 100-100/(1+g/l);}
+function ema(a,p){
+ let k=2/(p+1),v=a[0];
+ for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
+ return v;
+}
+
+function rsi(a){
+ let g=0,l=0;
+ for(let i=a.length-14;i<a.length;i++){
+  let d=a[i]-a[i-1];
+  if(d>0)g+=d;else l-=d;
+ }
+ if(l===0)return 100;
+ return 100-100/(1+g/l);
+}
+
 function score(b){
- const c=b.map(x=>x.close),z=b[b.length-1];let s=0;
- if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;else s-=2;
- if(z.close>z.open)s++;else if(z.close<z.open)s--;
- if(c[c.length-1]>c[c.length-2])s++;else if(c[c.length-1]<c[c.length-2])s--;
- const r=rsi(c);if(r>50&&r<70)s+=2;else if(r<50&&r>30)s-=2;
+ const c=b.map(x=>x.close),z=b[b.length-1];
+ let s=0;
+ if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;
+ else s-=2;
+ if(z.close>z.open)s++;
+ else if(z.close<z.open)s--;
+ if(c[c.length-1]>c[c.length-2])s++;
+ else if(c[c.length-1]<c[c.length-2])s--;
+ const r=rsi(c);
+ if(r>50&&r<70)s+=2;
+ else if(r<50&&r>30)s-=2;
  return s;
 }
+
 function parseCSV(text){
  const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
- if(lines.length<62)throw Error("O ficheiro tem poucas linhas.");
- const head=lines[0].split(',').map(x=>x.trim().toLowerCase());
- const ix={};head.forEach((x,i)=>ix[x]=i);
- for(const k of ['open','high','low','close'])if(ix[k]===undefined)throw Error("CSV sem a coluna "+k+".");
+ if(lines.length<62)throw Error("Ficheiro com poucas linhas.");
+
  const bars=[];
- for(let i=1;i<lines.length;i++){
-  const a=lines[i].split(',');
-  const b={open:Number(a[ix.open]),high:Number(a[ix.high]),low:Number(a[ix.low]),close:Number(a[ix.close])};
-  if([b.open,b.high,b.low,b.close].every(Number.isFinite))bars.push(b);
+ const first=lines[0].trim();
+
+ if(first.includes(';')){
+  // HistData: data hora;open;high;low;close;volume
+  for(const line of lines){
+   const a=line.trim().split(';');
+   if(a.length<5)continue;
+   const b={
+    open:Number(a[1]),
+    high:Number(a[2]),
+    low:Number(a[3]),
+    close:Number(a[4])
+   };
+   if([b.open,b.high,b.low,b.close].every(Number.isFinite))
+    bars.push(b);
+  }
+ }else{
+  const head=first.split(',').map(x=>
+   x.trim().toLowerCase().replace(/^"|"$/g,'')
+  );
+  const ix={};
+  head.forEach((x,i)=>ix[x]=i);
+
+  for(const k of ['open','high','low','close']){
+   if(ix[k]===undefined)
+    throw Error("Formato CSV não reconhecido. Falta a coluna "+k+".");
+  }
+
+  for(let i=1;i<lines.length;i++){
+   const a=lines[i].split(',');
+   const b={
+    open:Number(a[ix.open]),
+    high:Number(a[ix.high]),
+    low:Number(a[ix.low]),
+    close:Number(a[ix.close])
+   };
+   if([b.open,b.high,b.low,b.close].every(Number.isFinite))
+    bars.push(b);
+  }
  }
+
+ if(bars.length<61)
+  throw Error("Não foram encontradas 61 velas válidas. Confirma o ficheiro M1.");
+
  return bars;
 }
+
 document.getElementById('csvFile').addEventListener('change',e=>{
- const f=e.target.files[0];document.getElementById('fileInfo').textContent=f?f.name+' — '+Math.round(f.size/1024)+' KB':'Nenhum ficheiro selecionado.';
+ const f=e.target.files[0];
+ document.getElementById('fileInfo').textContent=
+ f?f.name+' — '+Math.round(f.size/1024)+' KB':'Nenhum ficheiro selecionado.';
 });
+
 async function runTest(){
- const out=document.getElementById('resultado'),file=document.getElementById('csvFile').files[0];
- if(!file){out.textContent='Escolhe primeiro o ficheiro CSV da Dukascopy.';return;}
+ const out=document.getElementById('resultado');
+ const file=document.getElementById('csvFile').files[0];
+
+ if(!file){
+  out.textContent='Escolhe primeiro o ficheiro CSV.';
+  return;
+ }
+
  out.textContent='A ler e analisar o ficheiro...';
+
  try{
   const bars=parseCSV(await file.text());
-  if(bars.length<61)throw Error('São necessárias pelo menos 61 velas válidas.');
-  const st={CALL:{w:0,l:0,t:0},PUT:{w:0,l:0,t:0}};let rejected=0,accepted=0;
+  const st={CALL:{w:0,l:0,t:0},PUT:{w:0,l:0,t:0}};
+  let rejected=0,accepted=0;
+
   for(let i=60;i<bars.length;i++){
-   const p=score(bars.slice(i-60,i));let sig=null;
-   if(p>=5)sig='CALL';else if(p<=-5)sig='PUT';else{rejected++;continue;}
-   const o=bars[i].open,c=bars[i].close;accepted++;
-   if(c===o)st[sig].t++;else if((sig==='CALL'&&c>o)||(sig==='PUT'&&c<o))st[sig].w++;else st[sig].l++;
+   const p=score(bars.slice(i-60,i));
+   let sig=null;
+
+   if(p>=5)sig='CALL';
+   else if(p<=-5)sig='PUT';
+   else{rejected++;continue;}
+
+   const o=bars[i].open,c=bars[i].close;
+   accepted++;
+
+   if(c===o)st[sig].t++;
+   else if((sig==='CALL'&&c>o)||(sig==='PUT'&&c<o))
+    st[sig].w++;
+   else st[sig].l++;
   }
-  function card(k){const x=st[k],n=x.w+x.l;return '<div class="card"><h2>'+k+'</h2>Sinais: '+(n+x.t)+'<br>Acertos: '+x.w+'<br>Erros: '+x.l+'<br>Empates: '+x.t+'<br>Taxa de acerto: <b>'+(n?(100*x.w/n).toFixed(2)+'%':'Sem dados')+'</b></div>';}
-  out.innerHTML='<h2>Teste concluído — FILTRO ATIVO</h2>Velas analisadas: '+bars.length+'<br>Sinais aceites: '+accepted+'<br>Sinais rejeitados: '+rejected+card('CALL')+card('PUT')+'<small>O resultado compara a direção da vela seguinte. Não garante resultados reais de operações.</small>';
- }catch(e){out.textContent='Erro: '+e.message;}
+
+  function card(k){
+   const x=st[k],n=x.w+x.l;
+   return '<div class="card"><h2>'+k+'</h2>'+
+   'Sinais: '+(n+x.t)+'<br>'+
+   'Acertos: '+x.w+'<br>'+
+   'Erros: '+x.l+'<br>'+
+   'Empates: '+x.t+'<br>'+
+   'Taxa de acerto: <b>'+
+   (n?(100*x.w/n).toFixed(2)+'%':'Sem dados')+
+   '</b></div>';
+  }
+
+  out.innerHTML='<h2>Teste concluído — FILTRO ATIVO</h2>'+
+  'Velas analisadas: '+bars.length+'<br>'+
+  'Sinais aceites: '+accepted+'<br>'+
+  'Sinais rejeitados: '+rejected+
+  card('CALL')+card('PUT')+
+  '<small>Resultado experimental. Não garante resultados reais de operações.</small>';
+
+ }catch(e){
+  out.textContent='Erro: '+e.message;
+ }
 }
 </script>
 </body>
