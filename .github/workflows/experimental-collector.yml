@@ -17,13 +17,14 @@ jobs:
       - name: Obter dados EURUSD
         uses: actions/checkout@v4
 
-      - name: Analisar os dois motores
+      - name: Analisar e avaliar os dois motores
         run: |
           python - <<'PY'
           import json
           import urllib.request
           import urllib.parse
           import datetime
+          import time
 
           BASE = "https://biquote.io/api"
 
@@ -81,11 +82,8 @@ jobs:
           rsi = 100 if losses == 0 else 100 - 100/(1 + gains/losses)
 
           last = bars[-1]
-          previous = bars[-2]
 
-          # MOTOR ATUAL
           current_score = 0
-
           ema9 = ema(closes[-40:], 9)
           ema21 = ema(closes[-60:], 21)
 
@@ -130,7 +128,6 @@ jobs:
               "nota": "Resultado experimental; não é recomendação."
           }
 
-          # MOTOR EXPERIMENTAL — PUT 03h UTC
           exp_score = 2 if ema(closes[-9:], 9) > ema(closes[-21:], 21) else -2
 
           exp_score += int(float(last["close"]) > float(last["open"]))
@@ -162,6 +159,44 @@ jobs:
               "nota": "Regra experimental; não é previsão nem recomendação."
           }
 
+          sinais = [current_result, experimental_result]
+
+          if any(x["sinal"] in ("CALL", "PUT") for x in sinais):
+              print("A aguardar 1 minuto para avaliar os sinais...")
+              time.sleep(60)
+
+              try:
+                  tick_saida = consultar(BASE + "/EURUSD?allowStale=false")
+
+                  if tick_saida.get("stale") or tick_saida.get("marketState") != "open":
+                      raise ValueError("Cotação indisponível ou mercado fechado")
+
+                  preco_saida = float(tick_saida["mid"])
+
+                  for resultado in sinais:
+                      entrada = float(resultado["preco"])
+                      direcao = resultado["sinal"]
+
+                      if direcao == "CALL":
+                          estado = "ACERTO" if preco_saida > entrada else "ERRO" if preco_saida < entrada else "EMPATE"
+                      elif direcao == "PUT":
+                          estado = "ACERTO" if preco_saida < entrada else "ERRO" if preco_saida > entrada else "EMPATE"
+                      else:
+                          estado = "NAO_AVALIADO"
+
+                      resultado["preco_saida"] = preco_saida
+                      resultado["resultado"] = estado
+
+              except Exception as erro:
+                  for resultado in sinais:
+                      if resultado["sinal"] in ("CALL", "PUT"):
+                          resultado["resultado"] = "PENDENTE"
+                          resultado["erro_avaliacao"] = str(erro)
+
+          else:
+              for resultado in sinais:
+                  resultado["resultado"] = "NAO_AVALIADO"
+
           path = "experimental-history.json"
 
           try:
@@ -170,13 +205,13 @@ jobs:
           except (FileNotFoundError, json.JSONDecodeError):
               history = []
 
-          history.extend([current_result, experimental_result])
+          history.extend(sinais)
           history = history[-180:]
 
           with open(path, "w", encoding="utf-8") as f:
               json.dump(history, f, indent=2, ensure_ascii=False)
 
-          print(json.dumps([current_result, experimental_result], indent=2, ensure_ascii=False))
+          print(json.dumps(sinais, indent=2, ensure_ascii=False))
           PY
 
       - name: Guardar histórico
@@ -184,5 +219,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add experimental-history.json
-          git diff --cached --quiet || git commit -m "Guardar resultados dos dois motores"
+          git diff --cached --quiet || git commit -m "Guardar resultados avaliados dos motores"
           git push
