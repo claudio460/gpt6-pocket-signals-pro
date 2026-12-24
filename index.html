@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="pt">
 <head>
@@ -14,33 +15,70 @@ button{width:100%;padding:16px;border:0;border-radius:10px;background:#38d9a9;co
 .signal{text-align:center;font-size:30px;font-weight:bold;margin:20px}
 small{color:#aab5c8}
 </style>
+<script src="signal-engine.js"></script>
 </head>
 <body>
 <header>
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
-<p>Inteligência artificial para trading</p>
+<p>Motor de análise técnica</p>
 </header>
+
 <div class="card">
-<h3>Ativo selecionado</h3>
-<p>EUR/USD OTC</p>
-<h3>Expiração</h3>
-<p>1 minuto</p>
+<h3>Ativo</h3>
+<p>EUR/USD Forex (não OTC)</p>
+<h3>Expiração pretendida</h3>
+<p>1 minuto — referência experimental</p>
 </div>
+
 <div class="card">
 <h3>Central de sinais</h3>
-<div class="signal" id="signal">AGUARDANDO</div>
-<p id="status">Aguardando ligação aos dados do mercado.</p>
+<div class="signal" id="signal">AGUARDAR</div>
+<p id="status">Sem dados de mercado ligados.</p>
 <button onclick="analyze()">ANALISAR MERCADO</button>
 </div>
+
+<div class="card">
+<h3>Indicadores</h3>
+<p id="rsi">RSI: —</p>
+<p id="reason">Aguardando dados reais.</p>
+</div>
+
 <div class="card">
 <h3>Histórico</h3>
-<div id="history">Nenhum sinal disponível.</div>
+<div id="history">Nenhum sinal.</div>
 </div>
-<small>Os sinais só serão apresentados quando existir uma fonte de cotações válida. Não executa operações.</small>
+
+<small>Não executa operações. Não inventa sinais sem dados reais. Sem garantia de lucro.</small>
+
 <script>
 function analyze(){
-document.getElementById("signal").textContent="SEM DADOS";
-document.getElementById("status").textContent="Ligue uma fonte de cotações OTC antes de gerar sinais.";
+  const output = document.getElementById("signal");
+  const status = document.getElementById("status");
+  const reason = document.getElementById("reason");
+  const rsi = document.getElementById("rsi");
+
+  if (!window.GPT6SignalEngine) {
+    output.textContent = "ERRO";
+    status.textContent = "Motor de análise não carregado.";
+    return;
+  }
+
+  const candles = window.marketCandles;
+
+  if (!Array.isArray(candles)) {
+    output.textContent = "AGUARDAR";
+    status.textContent = "Fonte de cotações ainda não ligada.";
+    reason.textContent = "O teste da API não liga automaticamente os dados à aplicação.";
+    rsi.textContent = "RSI: —";
+    return;
+  }
+
+  const result = window.GPT6SignalEngine.analisar(candles);
+
+  output.textContent = result.sinal || "AGUARDAR";
+  status.textContent = "Análise técnica experimental";
+  reason.textContent = result.motivo || "Sem explicação.";
+  rsi.textContent = "RSI: " + (result.rsi ?? "—");
 }
 </script>
 </body>
