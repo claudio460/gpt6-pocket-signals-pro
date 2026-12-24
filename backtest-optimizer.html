@@ -1,0 +1,207 @@
+
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-6 Pocket Signals Optimizer</title>
+<style>
+body{font-family:Arial;background:#101522;color:white;padding:16px;max-width:850px;margin:auto}
+h1{color:#55c7ff;font-size:23px}
+.card{background:#1c2638;padding:15px;margin:12px 0;border-radius:10px}
+button{background:#168bd2;color:white;border:0;padding:13px 18px;border-radius:8px;font-size:16px;margin:10px 0}
+input{font-size:16px;margin:10px 0;max-width:100%}
+small{color:#c3cede}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:9px 5px;border-bottom:1px solid #40506a;text-align:center}
+th{color:#55c7ff}
+.tablewrap{overflow-x:auto}
+.good{color:#70e0a0}
+.bad{color:#ff9b9b}
+</style>
+</head>
+<body>
+<h1>GPT-6 POCKET SIGNALS PRO</h1>
+<p>OPTIMIZER — EUR/USD Forex M1</p>
+
+<div class="card">
+<strong>Passo 1 — Dados históricos</strong>
+<p>Seleciona o ficheiro CSV EUR/USD M1 da HistData ou Dukascopy.</p>
+<input id="csvFile" type="file" accept=".csv,text/csv">
+<p id="fileInfo">Nenhum ficheiro selecionado.</p>
+<button onclick="runOptimizer()">INICIAR OTIMIZAÇÃO</button>
+</div>
+
+<div id="resultado" class="card">À espera do ficheiro CSV.</div>
+
+<script>
+function ema(a,p){
+ let k=2/(p+1),v=a[0];
+ for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
+ return v;
+}
+
+function rsi(a){
+ let g=0,l=0;
+ for(let i=a.length-14;i<a.length;i++){
+  let d=a[i]-a[i-1];
+  if(d>0)g+=d;
+  else l-=d;
+ }
+ if(l===0)return 100;
+ return 100-100/(1+g/l);
+}
+
+function score(b){
+ const c=b.map(x=>x.close),z=b[b.length-1];
+ let s=0;
+ if(ema(c.slice(-9),9)>ema(c.slice(-21),21))s+=2;
+ else s-=2;
+ if(z.close>z.open)s++;
+ else if(z.close<z.open)s--;
+ if(c[c.length-1]>c[c.length-2])s++;
+ else if(c[c.length-1]<c[c.length-2])s--;
+ const r=rsi(c);
+ if(r>50&&r<70)s+=2;
+ else if(r<50&&r>30)s-=2;
+ return s;
+}
+
+function parseCSV(txt){
+ const lines=txt.replace(/^\uFEFF/,'').trim().split(/\r?\n/);
+ if(lines.length<62)throw Error("Ficheiro com poucas linhas.");
+ const bars=[];
+ const first=lines[0].trim();
+
+ if(first.includes(';')){
+  for(const line of lines){
+   const a=line.trim().split(';');
+   if(a.length<5)continue;
+   const b={open:Number(a[1]),high:Number(a[2]),low:Number(a[3]),close:Number(a[4])};
+   if([b.open,b.high,b.low,b.close].every(Number.isFinite))bars.push(b);
+  }
+ }else{
+  const head=first.split(',').map(x=>x.trim().toLowerCase().replace(/^"|"$/g,''));
+  const ix={};
+  head.forEach((x,i)=>ix[x]=i);
+  for(const k of ['open','high','low','close']){
+   if(ix[k]===undefined)throw Error("Falta a coluna "+k+".");
+  }
+  for(let i=1;i<lines.length;i++){
+   const a=lines[i].split(',');
+   const b={open:Number(a[ix.open]),high:Number(a[ix.high]),low:Number(a[ix.low]),close:Number(a[ix.close])};
+   if([b.open,b.high,b.low,b.close].every(Number.isFinite))bars.push(b);
+  }
+ }
+ if(bars.length<100)throw Error("Poucas velas válidas no ficheiro.");
+ return bars;
+}
+
+function stats(){
+ return {w:0,l:0,t:0,call:0,put:0};
+}
+
+function add(x,sig,win,loss,tie){
+ if(sig==='CALL')x.call++;
+ else x.put++;
+ if(tie)x.t++;
+ else if(win)x.w++;
+ else x.l++;
+}
+
+function rate(x){
+ const n=x.w+x.l;
+ return n?100*x.w/n:0;
+}
+
+document.getElementById('csvFile').addEventListener('change',e=>{
+ const f=e.target.files[0];
+ document.getElementById('fileInfo').textContent=
+ f?f.name+' — '+Math.round(f.size/1024)+' KB':'Nenhum ficheiro selecionado.';
+});
+
+async function runOptimizer(){
+ const out=document.getElementById('resultado');
+ const file=document.getElementById('csvFile').files[0];
+ if(!file){out.textContent='Escolhe primeiro o ficheiro CSV.';return;}
+
+ out.textContent='A analisar os dados e testar filtros...';
+
+ try{
+  const bars=parseCSV(await file.text());
+  const split=Math.floor(bars.length*0.70);
+  const results=[];
+
+  for(let call=3;call<=6;call++){
+   for(let put=3;put<=6;put++){
+    const train=stats(),valid=stats();
+
+    for(let i=60;i<bars.length;i++){
+     const p=score(bars.slice(i-60,i));
+     let sig=null;
+     if(p>=call)sig='CALL';
+     else if(p<=-put)sig='PUT';
+     if(!sig)continue;
+
+     const c=bars[i].close,o=bars[i].open;
+     const tie=c===o;
+     const win=!tie&&((sig==='CALL'&&c>o)||(sig==='PUT'&&c<o));
+     const target=i<split?train:valid;
+     add(target,sig,win,!win&&!tie,tie);
+    }
+
+    results.push({call,put,train,valid});
+   }
+  }
+
+  results.sort((a,b)=>{
+   const d=rate(b.train)-rate(a.train);
+   if(d!==0)return d;
+   return (b.train.w+b.train.l)-(a.train.w+a.train.l);
+  });
+
+  function pct(x){
+   return (x.w+x.l)?rate(x).toFixed(2)+'%':'Sem sinais';
+  }
+
+  function row(r){
+   return '<tr>'+
+   '<td>+'+r.call+' / -'+r.put+'</td>'+
+   '<td>'+r.train.w+'</td><td>'+r.train.l+'</td>'+
+   '<td>'+r.train.t+'</td><td>'+pct(r.train)+'</td>'+
+   '<td>'+r.valid.w+'</td><td>'+r.valid.l+'</td>'+
+   '<td>'+r.valid.t+'</td><td>'+pct(r.valid)+'</td>'+
+   '</tr>';
+  }
+
+  const top=results.slice(0,10);
+  const best=top[0];
+
+  out.innerHTML=
+   '<h2>Otimização concluída</h2>'+
+   '<p>Velas analisadas: <b>'+bars.length.toLocaleString('pt-PT')+'</b></p>'+
+   '<p>Treino: primeiros 70% dos dados ('+split.toLocaleString('pt-PT')+' velas).</p>'+
+   '<p>Validação: últimos 30% dos dados ('+(bars.length-split).toLocaleString('pt-PT')+' velas).</p>'+
+   '<div class="card"><h3>Melhor filtro no treino</h3>'+
+   '<p>CALL: <b>+'+best.call+'</b> | PUT: <b>-'+best.put+'</b></p>'+
+   '<p>Treino: '+best.train.w+' acertos, '+best.train.l+' erros, '+best.train.t+' empates.</p>'+
+   '<p>Taxa no treino: <b>'+pct(best.train)+'</b></p>'+
+   '<p>Validação: '+best.valid.w+' acertos, '+best.valid.l+' erros, '+best.valid.t+' empates.</p>'+
+   '<p>Taxa na validação: <b>'+pct(best.valid)+'</b></p></div>'+
+   '<h3>10 melhores filtros no treino</h3>'+
+   '<div class="tablewrap"><table><thead><tr>'+
+   '<th>Filtro</th><th>Acertos T</th><th>Erros T</th><th>Emp. T</th><th>Taxa T</th>'+
+   '<th>Acertos V</th><th>Erros V</th><th>Emp. V</th><th>Taxa V</th>'+
+   '</tr></thead><tbody>'+top.map(row).join('')+'</tbody></table></div>'+
+   '<p><small>T = treino. V = validação. A taxa exclui empates.</small></p>'+
+   '<div class="card"><b>Importante:</b><p>O filtro é escolhido com os primeiros 70% dos dados. Os últimos 30% servem para verificar se o resultado se mantém em dados que não foram usados na escolha.</p>'+
+   '<p>Um bom resultado no treino não garante bons resultados futuros. Este teste não inclui spread, atrasos, slippage ou pagamentos da corretora.</p>'+
+   '<p>Resultado experimental. Não é uma garantia de lucro nem um sinal para operar.</p></div>';
+
+ }catch(e){
+  out.textContent='Erro: '+e.message;
+ }
+}
+</script>
+</body>
+</html>
