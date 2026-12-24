@@ -1,0 +1,48 @@
+name: Testar OTCharts
+
+on:
+  workflow_dispatch:
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Testar API
+        env:
+          API_KEY: ${{ secrets.OTCHARTS_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.parse
+
+          key = os.environ.get("API_KEY")
+          if not key:
+              raise SystemExit("ERRO: chave não encontrada")
+
+          params = urllib.parse.urlencode({
+              "venue": "otc",
+              "symbol": "EURUSD_otc",
+              "tf": "60",
+              "limit": "5"
+          })
+
+          url = "https://otcharts.com/v1/candles?" + params
+          req = urllib.request.Request(
+              url,
+              headers={"Authorization": "Bearer " + key}
+          )
+
+          with urllib.request.urlopen(req, timeout=30) as r:
+              data = json.loads(r.read())
+
+          candles = data.get("candles", [])
+          if not candles:
+              raise SystemExit("ERRO: sem velas recebidas")
+
+          print("LIGACAO OTCHARTS: SUCESSO")
+          print("EUR/USD OTC")
+          print("Velas:", len(candles))
+          print("Ultimo preco:", candles[-1]["close"])
+          PY
