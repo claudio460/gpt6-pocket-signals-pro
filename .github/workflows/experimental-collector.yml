@@ -1,0 +1,93 @@
+
+name: Recolha experimental EURUSD
+
+on:
+  schedule:
+    - cron: "5 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  recolher:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obter dados EURUSD
+        uses: actions/checkout@v4
+
+      - name: Analisar motor experimental
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+          import datetime
+          import os
+
+          url = "https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=100"
+          req = urllib.request.Request(url, headers={"User-Agent": "GPT6-Experimental"})
+          with urllib.request.urlopen(req, timeout=30) as r:
+              data = json.loads(r.read())
+
+          bars = [b for b in data.get("bars", []) if not b.get("isOpen", False)]
+          if len(bars) < 60:
+              raise SystemExit("Velas insuficientes")
+
+          b = bars[-60:]
+          c = [float(v["close"]) for v in b]
+
+          def ema(values, period):
+              k = 2 / (period + 1)
+              result = values[0]
+              for x in values[1:]:
+                  result = x * k + result * (1-k)
+              return result
+
+          score = 2 if ema(c[-9:], 9) > ema(c[-21:], 21) else -2
+          score += (float(b[-1]["close"]) > float(b[-1]["open"])) - (float(b[-1]["close"]) < float(b[-1]["open"]))
+          score += (c[-1] > c[-2]) - (c[-1] < c[-2])
+
+          gains = sum(max(c[i]-c[i-1], 0) for i in range(46, 60))
+          losses = sum(max(c[i-1]-c[i], 0) for i in range(46, 60))
+          rsi = 100 if losses == 0 else 100 - 100/(1 + gains/losses)
+
+          if 50 < rsi < 70:
+              score += 2
+          elif 30 < rsi < 50:
+              score -= 2
+
+          signal = "PUT" if score <= -5 else "AGUARDAR"
+
+          result = {
+              "data_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "ativo": "EUR/USD Forex",
+              "sinal": signal,
+              "pontuacao": score,
+              "rsi": round(rsi, 2),
+              "velas": len(bars),
+              "nota": "Regra experimental; não é previsão nem recomendação."
+          }
+
+          path = "experimental-history.json"
+          try:
+              with open(path, encoding="utf-8") as f:
+                  history = json.load(f)
+          except:
+              history = []
+
+          history.append(result)
+          history = history[-90:]
+
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(history, f, indent=2, ensure_ascii=False)
+
+          print(json.dumps(result, indent=2, ensure_ascii=False))
+          PY
+
+      - name: Guardar histórico
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add experimental-history.json
+          git diff --cached --quiet || git commit -m "Guardar resultado experimental"
+          git push
