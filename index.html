@@ -13,6 +13,7 @@ h1{color:#38d9a9;font-size:23px}
 .card{background:#151e30;padding:17px;border-radius:14px;margin:14px 0}
 button{width:100%;padding:15px;border:0;border-radius:10px;background:#38d9a9;color:#07130f;font-size:16px;font-weight:bold}
 button:disabled{opacity:.6}
+#runGithub{background:#263a5b;color:white;margin-bottom:10px}
 .signal{text-align:center;font-size:30px;font-weight:bold;margin:18px 0}
 .good{color:#38d9a9}.bad{color:#ff7777}.wait{color:#ffd166}
 small{color:#aab5c8;line-height:1.6}
@@ -76,7 +77,11 @@ small{color:#aab5c8;line-height:1.6}
 <div id="history">Aguarda...</div>
 </div>
 
-<button id="refresh" onclick="updateMarket()">ATUALIZAR E ANALISAR</button>
+<button id="runGithub" onclick="window.open('https://github.com/claudio460/gpt6-pocket-signals-pro/actions/workflows/telegram-signals.yml','_blank','noopener')">
+INICIAR NOVA ANÁLISE NO GITHUB
+</button>
+
+<button id="refresh" onclick="updateMarket()">ATUALIZAR DADOS</button>
 
 <a class="pocket-button" href="https://pocketoption.com/" target="_blank" rel="noopener noreferrer">ABRIR POCKET OPTION</a>
 
@@ -131,14 +136,11 @@ function getEffectiveResult(item){
 function makeStat(label,value){
  const cell=document.createElement("div");
  cell.className="stat";
-
  const title=document.createElement("span");
  title.className="stat-title";
  title.textContent=label;
-
  const number=document.createElement("strong");
  number.textContent=value;
-
  cell.appendChild(title);
  cell.appendChild(number);
  return cell;
@@ -146,28 +148,16 @@ function makeStat(label,value){
 
 function getCounters(items){
  const c={
-  ANALISES:items.length,
-  AGUARDAR:0,
-  CALL:0,
-  PUT:0,
-  ACERTO:0,
-  ERRO:0,
-  EMPATE:0,
-  PENDENTE:0
+  ANALISES:items.length,AGUARDAR:0,CALL:0,PUT:0,
+  ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0
  };
 
  items.forEach(item=>{
   const s=getSignal(item);
   const r=getEffectiveResult(item);
-
-  if(s==="AGUARDAR"){
-   c.AGUARDAR++;
-   return;
-  }
-
+  if(s==="AGUARDAR"){c.AGUARDAR++;return;}
   if(s==="CALL")c.CALL++;
   if(s==="PUT")c.PUT++;
-
   if(s==="CALL"||s==="PUT"){
    if(r==="ACERTO")c.ACERTO++;
    if(r==="ERRO")c.ERRO++;
@@ -175,70 +165,46 @@ function getCounters(items){
    if(r==="PENDENTE")c.PENDENTE++;
   }
  });
-
  return c;
 }
 
 function accuracy(c){
  const evaluated=c.ACERTO+c.ERRO;
- return evaluated
-  ?(c.ACERTO/evaluated*100).toFixed(1)+"%"
-  :"—";
+ return evaluated?(c.ACERTO/evaluated*100).toFixed(1)+"%":"—";
 }
 
 function renderStats(items){
  const box=document.getElementById("stats");
  box.innerHTML="";
-
  const c=getCounters(items);
  const grid=document.createElement("div");
  grid.className="stat-grid";
-
  [
-  ["Total de análises",c.ANALISES],
-  ["AGUARDAR",c.AGUARDAR],
-  ["CALL",c.CALL],
-  ["PUT",c.PUT],
-  ["ACERTOS",c.ACERTO],
-  ["ERROS",c.ERRO],
-  ["EMPATES",c.EMPATE],
-  ["PENDENTES",c.PENDENTE],
-  ["Precisão",accuracy(c)]
+  ["Total de análises",c.ANALISES],["AGUARDAR",c.AGUARDAR],
+  ["CALL",c.CALL],["PUT",c.PUT],["ACERTOS",c.ACERTO],
+  ["ERROS",c.ERRO],["EMPATES",c.EMPATE],
+  ["PENDENTES",c.PENDENTE],["Precisão",accuracy(c)]
  ].forEach(([l,v])=>grid.appendChild(makeStat(l,v)));
-
  box.appendChild(grid);
 }
 
 function renderDailyReport(items){
  const box=document.getElementById("dailyReport");
  box.innerHTML="";
-
  const days={};
 
  items.forEach(item=>{
   const day=getDayKey(item.data_utc);
-
   if(!days[day]){
-   days[day]={
-    ANALISES:0,AGUARDAR:0,CALL:0,PUT:0,
-    ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0
-   };
+   days[day]={ANALISES:0,AGUARDAR:0,CALL:0,PUT:0,ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0};
   }
-
   const d=days[day];
   const s=getSignal(item);
   const r=getEffectiveResult(item);
-
   d.ANALISES++;
-
-  if(s==="AGUARDAR"){
-   d.AGUARDAR++;
-   return;
-  }
-
+  if(s==="AGUARDAR"){d.AGUARDAR++;return;}
   if(s==="CALL")d.CALL++;
   if(s==="PUT")d.PUT++;
-
   if(s==="CALL"||s==="PUT"){
    if(r==="ACERTO")d.ACERTO++;
    if(r==="ERRO")d.ERRO++;
@@ -248,7 +214,6 @@ function renderDailyReport(items){
  });
 
  const dates=Object.keys(days).sort().reverse();
-
  if(!dates.length){
   box.textContent="Ainda não existem análises OTC.";
   show("dailyStatus","Sem dados disponíveis.");
@@ -256,18 +221,14 @@ function renderDailyReport(items){
  }
 
  show("dailyStatus",dates.length+" dias com análises OTC.");
-
  dates.forEach(day=>{
   const d=days[day];
   const section=document.createElement("div");
   section.className="daily-day";
-
   const heading=document.createElement("h4");
   heading.textContent=day.split("-").reverse().join("/");
-
   const info=document.createElement("p");
-  info.textContent=
-   "Análises: "+d.ANALISES+
+  info.textContent="Análises: "+d.ANALISES+
    " | AGUARDAR: "+d.AGUARDAR+
    " | CALL: "+d.CALL+
    " | PUT: "+d.PUT+
@@ -275,7 +236,6 @@ function renderDailyReport(items){
    " | Erros: "+d.ERRO+
    " | Empates: "+d.EMPATE+
    " | Pendentes: "+d.PENDENTE;
-
   section.appendChild(heading);
   section.appendChild(info);
   box.appendChild(section);
@@ -285,44 +245,26 @@ function renderDailyReport(items){
 function renderOverall(items){
  const box=document.getElementById("overallSummary");
  box.innerHTML="";
-
  const c=getCounters(items);
-
  [
-  ["Total de análises",c.ANALISES],
-  ["AGUARDAR",c.AGUARDAR],
-  ["CALL",c.CALL],
-  ["PUT",c.PUT],
-  ["ACERTOS",c.ACERTO],
-  ["ERROS",c.ERRO],
-  ["EMPATES",c.EMPATE],
-  ["PENDENTES",c.PENDENTE],
-  ["Precisão geral",accuracy(c)]
+  ["Total de análises",c.ANALISES],["AGUARDAR",c.AGUARDAR],
+  ["CALL",c.CALL],["PUT",c.PUT],["ACERTOS",c.ACERTO],
+  ["ERROS",c.ERRO],["EMPATES",c.EMPATE],
+  ["PENDENTES",c.PENDENTE],["Precisão geral",accuracy(c)]
  ].forEach(([l,v])=>box.appendChild(makeStat(l,v)));
-
  show("overallStatus",c.ANALISES+" análises registadas.");
 }
 
 async function loadPermanentHistory(){
  const box=document.getElementById("history");
-
  try{
-  const response=await fetch(
-   HISTORY_URL+"?t="+Date.now(),
-   {cache:"no-store"}
-  );
-
+  const response=await fetch(HISTORY_URL+"?t="+Date.now(),{cache:"no-store"});
   if(!response.ok)throw new Error("Histórico OTC indisponível.");
-
   const items=await response.json();
-
-  if(!Array.isArray(items)){
-   throw new Error("Formato de histórico inválido.");
-  }
+  if(!Array.isArray(items))throw new Error("Formato de histórico inválido.");
 
   show("historyStatus",items.length+" registos OTC guardados.");
   show("statsStatus","Estatísticas exclusivas EUR/USD OTC.");
-
   renderStats(items);
   renderDailyReport(items);
   renderOverall(items);
@@ -333,11 +275,9 @@ async function loadPermanentHistory(){
   }
 
   box.innerHTML="";
-
   items.slice().reverse().slice(0,50).forEach(item=>{
    const div=document.createElement("div");
    div.className="history-item";
-
    const date=document.createElement("strong");
    date.textContent=formatDate(item.data_utc);
    div.appendChild(date);
@@ -349,40 +289,27 @@ async function loadPermanentHistory(){
    const signalName=getSignal(item);
    const signal=document.createElement("div");
    signal.textContent="Análise: "+(signalName||"—");
-   signal.className=
-    signalName==="CALL"?"good":
-    signalName==="PUT"?"bad":"wait";
+   signal.className=signalName==="CALL"?"good":signalName==="PUT"?"bad":"wait";
    div.appendChild(signal);
 
    const details=document.createElement("div");
-   details.textContent=
-    "Entrada: "+(item.preco??"—")+
-    " | Saída: "+(item.preco_saida??"—");
+   details.textContent="Entrada: "+(item.preco??"—")+" | Saída: "+(item.preco_saida??"—");
    div.appendChild(details);
 
    const result=getEffectiveResult(item);
    const outcome=document.createElement("div");
-
-   outcome.textContent=
-    "Resultado: "+(result==="ANALISE"?"ANÁLISE — SEM OPERAÇÃO":result);
-
-   outcome.className=
-    result==="ACERTO"?"good":
-    result==="ERRO"?"bad":"wait";
-
+   outcome.textContent="Resultado: "+(result==="ANALISE"?"ANÁLISE — SEM OPERAÇÃO":result);
+   outcome.className=result==="ACERTO"?"good":result==="ERRO"?"bad":"wait";
    div.appendChild(outcome);
 
    const extra=document.createElement("small");
-   extra.textContent=
-    "Pontuação: "+(item.pontuacao??"—")+
+   extra.textContent="Pontuação: "+(item.pontuacao??"—")+
     " | Força: "+(item.forca??"—")+"%"+
     " | RSI: "+(item.rsi??"—")+
     " | Velas: "+(item.velas??"—");
-
    div.appendChild(extra);
    box.appendChild(div);
   });
-
  }catch(error){
   show("historyStatus","Não foi possível carregar o histórico OTC.");
   show("statsStatus","Estatísticas indisponíveis.");
@@ -394,14 +321,9 @@ async function loadPermanentHistory(){
 
 function runAnalysis(data){
  const signal=String(data.signal||"AGUARDAR").toUpperCase();
-
  show("signal",signal);
-
  const el=document.getElementById("signal");
- el.className="signal "+
-  (signal==="CALL"?"good":
-   signal==="PUT"?"bad":"wait");
-
+ el.className="signal "+(signal==="CALL"?"good":signal==="PUT"?"bad":"wait");
  show("status","Sinal oficial calculado pelo GitHub Actions.");
  show("rsi","RSI: "+(data.rsi??"—"));
  show("score","Pontuação: "+(data.score??"—"));
@@ -411,56 +333,34 @@ function runAnalysis(data){
 
 async function updateMarket(){
  if(updating)return;
-
  updating=true;
-
  const button=document.getElementById("refresh");
  button.disabled=true;
  button.textContent="A ATUALIZAR...";
 
  try{
-  const response=await fetch(
-   MARKET_URL+"?t="+Date.now(),
-   {cache:"no-store"}
-  );
-
-  if(!response.ok){
-   throw new Error("Não foi possível obter otc-market.json.");
-  }
-
+  const response=await fetch(MARKET_URL+"?t="+Date.now(),{cache:"no-store"});
+  if(!response.ok)throw new Error("Não foi possível obter otc-market.json.");
   const data=await response.json();
 
-  if(data.symbol!=="po.EURUSD_otc"){
-   throw new Error("O ficheiro não contém EUR/USD OTC.");
-  }
-
-  if(!Array.isArray(data.candles)){
-   throw new Error("Não foram encontradas velas OTC.");
-  }
+  if(data.symbol!=="po.EURUSD_otc")throw new Error("O ficheiro não contém EUR/USD OTC.");
+  if(!Array.isArray(data.candles))throw new Error("Não foram encontradas velas OTC.");
 
   const candles=data.candles.filter(c=>
    c.complete===true&&
-   ["open","high","low","close"].every(
-    k=>Number.isFinite(Number(c[k]))
-   )
+   ["open","high","low","close"].every(k=>Number.isFinite(Number(c[k])))
   );
 
-  if(candles.length<60){
-   throw new Error("Menos de 60 velas OTC fechadas disponíveis.");
-  }
+  if(candles.length<60)throw new Error("Menos de 60 velas OTC fechadas disponíveis.");
 
   show("connection","Ligação OTCFeed: dados recebidos");
   document.getElementById("connection").className="good";
-
   const price=data.price??candles[candles.length-1].close;
-
   show("price","Preço: "+Number(price).toFixed(5));
   show("updated","Atualização: "+formatDate(data.updated_at));
   show("bars","Velas fechadas: "+candles.length);
   show("delay","Atraso mínimo da fonte: "+(data.delay_minutes??15)+" minutos");
-
   runAnalysis(data);
-
  }catch(error){
   show("connection","Ligação OTC indisponível");
   document.getElementById("connection").className="bad";
@@ -471,13 +371,12 @@ async function updateMarket(){
  }finally{
   updating=false;
   button.disabled=false;
-  button.textContent="ATUALIZAR E ANALISAR";
+  button.textContent="ATUALIZAR DADOS";
  }
 }
 
 loadPermanentHistory();
 updateMarket();
-
 setInterval(updateMarket,60000);
 setInterval(loadPermanentHistory,300000);
 </script>
