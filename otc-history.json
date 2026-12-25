@@ -49,5 +49,23 @@
     "rsi": 75.85,
     "atr": 0.0003871428571429033,
     "velas": 60
+  },
+  {
+    "signal_key": "1798213080",
+    "data_utc": "2026-12-25T15:53:38.878505+00:00",
+    "candle_time": 1798213080,
+    "ativo": "EUR/USD OTC",
+    "motor": "Motor OTC M1 PRO",
+    "sinal": "AGUARDAR",
+    "preco": 1.07861,
+    "preco_saida": null,
+    "resultado": "ANALISE",
+    "pontuacao": 4,
+    "forca": 40.0,
+    "call_score": 4,
+    "put_score": 3,
+    "rsi": 64.77,
+    "atr": 0.0003214285714285995,
+    "velas": 60
   }
 ]
