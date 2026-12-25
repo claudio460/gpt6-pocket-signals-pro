@@ -1,0 +1,25 @@
+name: Test Telegram Send
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test-send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send test message
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          TOKEN="$(printf '%s' "$BOT_TOKEN" | tr -d '\r\n ')"
+
+          if [ -z "$TOKEN" ]; then
+            echo "Token não encontrado"
+            exit 1
+          fi
+
+          curl --fail --silent --show-error \
+            -X POST \
+            "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            -d "chat_id=8157979482" \
+            --data-urlencode "text=GPT-6 Pocket Signals PRO: teste de envio concluído com sucesso!"
