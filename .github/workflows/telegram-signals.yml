@@ -45,8 +45,9 @@ jobs:
           SYMBOL = "po.EURUSD_otc"
 
           key = os.environ.get("OTCFEED_API_KEY")
+
           if not key:
-              raise RuntimeError("Falta o segredo OTCFEED_API_KEY.")
+              raise RuntimeError("Falta OTCFEED_API_KEY.")
 
           params = urllib.parse.urlencode({
               "symbol": SYMBOL,
@@ -70,25 +71,34 @@ jobs:
 
           for attempt in range(1, 4):
               try:
-                  print(f"Tentativa de ligação {attempt}/3...")
-                  with urllib.request.urlopen(request, timeout=60) as response:
-                      data = json.loads(response.read().decode("utf-8"))
+                  print(f"Tentativa OTCFeed {attempt}/3")
+
+                  with urllib.request.urlopen(
+                      request, timeout=60
+                  ) as response:
+                      data = json.loads(
+                          response.read().decode("utf-8")
+                      )
+
                   print("Ligação OTCFeed concluída.")
                   break
+
               except Exception as error:
                   last_error = error
-                  print(f"Falha na tentativa {attempt}: {error}")
+                  print("Falha:", error)
+
                   if attempt < 3:
                       time.sleep(15)
 
           if data is None:
               raise RuntimeError(
-                  "OTCFeed indisponível após 3 tentativas: "
-                  + str(last_error)
+                  "OTCFeed indisponível: " + str(last_error)
               )
 
           if not data.get("ok"):
-              raise RuntimeError("A API não confirmou os dados: " + str(data))
+              raise RuntimeError(
+                  "A API não confirmou os dados: " + str(data)
+              )
 
           candles = data.get("candles", [])
 
@@ -105,7 +115,7 @@ jobs:
           candles.sort(key=lambda c: c["time"])
 
           print("Ativo:", SYMBOL)
-          print("Velas fechadas recebidas:", len(candles))
+          print("Velas fechadas:", len(candles))
 
           now = datetime.datetime.now(datetime.timezone.utc)
 
@@ -115,17 +125,20 @@ jobs:
               "timeframe": "M1",
               "source": "OTCFeed",
               "delay_minutes": 15,
-              "warning": "Dados gratuitos atrasados. Não usar em operações em tempo real.",
+              "warning": "Dados atrasados. Não utilizar como sinal em tempo real.",
               "updated_at": now.isoformat(),
               "signal": "AGUARDAR",
               "reason": "Aguardando dados suficientes.",
               "price": None,
               "rsi": None,
+              "score": None,
+              "confidence": None,
               "candles": candles[-60:]
           }
 
           if len(candles) < 60:
-              result["reason"] = "Menos de 60 velas fechadas disponíveis."
+              result["reason"] = "Menos de 60 velas fechadas."
+
           else:
               recent = candles[-60:]
 
@@ -135,15 +148,23 @@ jobs:
               )
 
               if not continuous:
-                  result["reason"] = "Existem intervalos sem velas. Análise suspensa."
+                  result["reason"] = (
+                      "Existem intervalos sem velas. Análise suspensa."
+                  )
+
               else:
                   closes = [c["close"] for c in recent]
 
                   def ema(values, period):
                       alpha = 2 / (period + 1)
                       value = values[0]
+
                       for item in values[1:]:
-                          value = item * alpha + value * (1 - alpha)
+                          value = (
+                              item * alpha
+                              + value * (1 - alpha)
+                          )
+
                       return value
 
                   gains = []
@@ -160,7 +181,8 @@ jobs:
                   if avg_loss == 0:
                       rsi = 100 if avg_gain > 0 else 50
                   else:
-                      rsi = 100 - (100 / (1 + avg_gain / avg_loss))
+                      rs = avg_gain / avg_loss
+                      rsi = 100 - (100 / (1 + rs))
 
                   ema9 = ema(closes[-40:], 9)
                   ema21 = ema(closes[-60:], 21)
@@ -169,22 +191,58 @@ jobs:
                   previous = recent[-2]
 
                   average_range = sum(
-                      c["high"] - c["low"] for c in recent[-11:-1]
+                      c["high"] - c["low"]
+                      for c in recent[-11:-1]
                   ) / 10
 
                   candle_range = last["high"] - last["low"]
-                  candle_body = abs(last["close"] - last["open"])
+                  candle_body = abs(
+                      last["close"] - last["open"]
+                  )
 
                   strong_movement = (
                       candle_range > 0
                       and candle_body >= average_range * 0.15
                   )
 
-                  strong_trend = abs(ema9 - ema21) >= average_range * 0.08
+                  strong_trend = (
+                      abs(ema9 - ema21)
+                      >= average_range * 0.08
+                  )
 
                   bullish = last["close"] > last["open"]
                   bearish = last["close"] < last["open"]
 
+                  # PONTUACAO DO MOTOR
+                  score = 0
+
+                  if ema9 > ema21:
+                      score += 2
+                  elif ema9 < ema21:
+                      score -= 2
+
+                  if bullish:
+                      score += 1
+                  elif bearish:
+                      score -= 1
+
+                  if last["close"] > previous["close"]:
+                      score += 1
+                  elif last["close"] < previous["close"]:
+                      score -= 1
+
+                  if strong_movement:
+                      score += 1
+
+                  if 54 <= rsi <= 66:
+                      score += 2
+                  elif 34 <= rsi <= 46:
+                      score -= 2
+
+                  # Forca percentual da pontuacao
+                  confidence = round(abs(score) / 7 * 100, 1)
+
+                  # CONFIRMACAO CALL
                   call_confirmed = (
                       ema9 > ema21
                       and strong_trend
@@ -194,6 +252,7 @@ jobs:
                       and 54 <= rsi <= 66
                   )
 
+                  # CONFIRMACAO PUT
                   put_confirmed = (
                       ema9 < ema21
                       and strong_trend
@@ -207,28 +266,46 @@ jobs:
 
                   if call_confirmed:
                       signal = "CALL"
+
                   elif put_confirmed:
                       signal = "PUT"
 
+                  reason = (
+                      "Tendencia: "
+                      + ("alta" if ema9 > ema21 else
+                         "baixa" if ema9 < ema21 else "neutra")
+                      + " | RSI: " + str(round(rsi, 2))
+                      + " | Movimento: "
+                      + ("suficiente" if strong_movement else "fraco")
+                      + " | Confirmacao: "
+                      + ("completa" if signal != "AGUARDAR"
+                         else "insuficiente")
+                  )
+
                   result.update({
                       "signal": signal,
-                      "reason": "Análise experimental de velas fechadas.",
+                      "reason": reason,
                       "price": last["close"],
                       "rsi": round(rsi, 2),
-                      "last_candle_time": last["time"],
+                      "score": score,
+                      "confidence": confidence,
+                      "last_candle_time": int(last["time"]),
                       "ema9": ema9,
                       "ema21": ema21
                   })
 
-          with open("otc-market.json", "w", encoding="utf-8") as f:
+          with open(
+              "otc-market.json", "w", encoding="utf-8"
+          ) as f:
               json.dump(result, f, ensure_ascii=False, indent=2)
 
           print("Sinal:", result["signal"])
           print("Preço:", result["price"])
           print("RSI:", result["rsi"])
-          print("Dados guardados em otc-market.json")
+          print("Pontuação:", result["score"])
+          print("Força:", result["confidence"], "%")
 
-          # HISTÓRICO EXCLUSIVO OTC
+          # HISTORICO OTC
           history_path = "otc-history.json"
           history = []
 
@@ -236,8 +313,10 @@ jobs:
               try:
                   with open(history_path, encoding="utf-8") as f:
                       history = json.load(f)
+
                   if not isinstance(history, list):
                       history = []
+
               except Exception:
                   history = []
 
@@ -245,9 +324,10 @@ jobs:
               int(c["time"]): c for c in candles
           }
 
-          # Avaliar sinais pendentes com a vela seguinte.
+          # Avaliar sinais pendentes
           for item in history:
               if item.get("resultado") == "PENDENTE":
+
                   next_candle = candles_by_time.get(
                       int(item.get("candle_time", 0)) + 60
                   )
@@ -259,12 +339,16 @@ jobs:
 
                       if exit_price == entry:
                           outcome = "EMPATE"
+
                       elif (
-                          direction == "CALL" and exit_price > entry
+                          direction == "CALL"
+                          and exit_price > entry
                       ) or (
-                          direction == "PUT" and exit_price < entry
+                          direction == "PUT"
+                          and exit_price < entry
                       ):
                           outcome = "ACERTO"
+
                       else:
                           outcome = "ERRO"
 
@@ -272,13 +356,14 @@ jobs:
                       item["resultado"] = outcome
                       item["avaliado_utc"] = now.isoformat()
 
-          # Guardar apenas sinais CALL e PUT.
+          # Guardar apenas CALL e PUT
           if (
               result["signal"] in ("CALL", "PUT")
               and result.get("last_candle_time") is not None
           ):
+
               signal_key = (
-                  str(int(result["last_candle_time"]))
+                  str(result["last_candle_time"])
                   + "-"
                   + result["signal"]
               )
@@ -292,23 +377,28 @@ jobs:
                   history.append({
                       "signal_key": signal_key,
                       "data_utc": now.isoformat(),
-                      "candle_time": int(result["last_candle_time"]),
+                      "candle_time": int(
+                          result["last_candle_time"]
+                      ),
                       "ativo": "EUR/USD OTC",
                       "motor": "Motor OTC M1",
                       "sinal": result["signal"],
                       "preco": result.get("price"),
                       "preco_saida": None,
                       "resultado": "PENDENTE",
-                      "pontuacao": None,
+                      "pontuacao": result.get("score"),
+                      "forca": result.get("confidence"),
                       "rsi": result.get("rsi"),
                       "velas": len(result.get("candles", []))
                   })
 
-                  print("Novo sinal guardado no histórico OTC.")
+                  print("Novo sinal guardado no histórico.")
 
           history = history[-500:]
 
-          with open(history_path, "w", encoding="utf-8") as f:
+          with open(
+              history_path, "w", encoding="utf-8"
+          ) as f:
               json.dump(history, f, ensure_ascii=False, indent=2)
 
           print("Histórico OTC:", len(history), "registos.")
@@ -319,6 +409,7 @@ jobs:
           chat_id = os.environ.get("CHAT_ID")
 
           if signal in ("CALL", "PUT") and token and chat_id:
+
               state_path = "telegram-state.json"
               old = {}
 
@@ -330,10 +421,13 @@ jobs:
                       old = {}
 
               signal_key = (
-                  str(result.get("last_candle_time")) + "-" + signal
+                  str(result.get("last_candle_time"))
+                  + "-"
+                  + signal
               )
 
               if old.get("lastKey") != signal_key:
+
                   message = (
                       "📊 GPT-6 POCKET SIGNALS PRO\n"
                       "Par: EUR/USD OTC — Pocket Option\n"
@@ -341,8 +435,10 @@ jobs:
                       "SINAL EXPERIMENTAL: " + signal + "\n"
                       "Preço: " + str(result["price"]) + "\n"
                       "RSI: " + str(result["rsi"]) + "\n"
-                      "⚠️ Dados gratuitos com pelo menos 15 minutos de atraso.\n"
-                      "⚠️ Consulta horária. Não usar como entrada em tempo real."
+                      "Pontuação: " + str(result["score"]) + "\n"
+                      "Força: " + str(result["confidence"]) + "%\n"
+                      "⚠️ Dados atrasados pelo menos 15 minutos.\n"
+                      "⚠️ Não utilizar como entrada em tempo real."
                   )
 
                   payload = json.dumps({
@@ -351,9 +447,12 @@ jobs:
                   }).encode("utf-8")
 
                   telegram_request = urllib.request.Request(
-                      "https://api.telegram.org/bot" + token + "/sendMessage",
+                      "https://api.telegram.org/bot"
+                      + token + "/sendMessage",
                       data=payload,
-                      headers={"Content-Type": "application/json"}
+                      headers={
+                          "Content-Type": "application/json"
+                      }
                   )
 
                   with urllib.request.urlopen(
@@ -364,16 +463,29 @@ jobs:
                       )
 
                   if not telegram_result.get("ok"):
-                      raise RuntimeError("O Telegram não confirmou o envio.")
+                      raise RuntimeError(
+                          "O Telegram não confirmou o envio."
+                      )
 
-                  with open(state_path, "w", encoding="utf-8") as f:
-                      json.dump({"lastKey": signal_key}, f, indent=2)
+                  with open(
+                      state_path, "w", encoding="utf-8"
+                  ) as f:
+                      json.dump(
+                          {"lastKey": signal_key},
+                          f,
+                          indent=2
+                      )
 
                   print("Sinal enviado ao Telegram.")
+
               else:
                   print("Este sinal já foi enviado.")
+
           else:
-              print("Sem sinal CALL/PUT. Nenhuma mensagem enviada.")
+              print(
+                  "Sem sinal CALL/PUT. Nenhuma mensagem enviada."
+              )
+
           PY
 
       - name: Guardar dados OTC e estado
@@ -388,5 +500,6 @@ jobs:
             git add telegram-state.json
           fi
 
-          git diff --cached --quiet || git commit -m "Atualizar dados EUR/USD OTC"
+          git diff --cached --quiet || git commit -m "Atualizar motor EUR/USD OTC"
+
           git push
