@@ -34,6 +34,31 @@ jobs:
           node <<'NODE'
           const fs = require("fs");
 
+          function ema(values, period) {
+            const k = 2 / (period + 1);
+            let result = values[0];
+            for (let i = 1; i < values.length; i++) {
+              result = values[i] * k + result * (1 - k);
+            }
+            return result;
+          }
+
+          function calcularRSI(values, period = 14) {
+            let gains = 0;
+            let losses = 0;
+
+            for (let i = values.length - period; i < values.length; i++) {
+              const change = values[i] - values[i - 1];
+              if (change > 0) gains += change;
+              else losses -= change;
+            }
+
+            if (losses === 0 && gains === 0) return 50;
+            if (losses === 0) return 100;
+
+            return 100 - 100 / (1 + gains / losses);
+          }
+
           async function main() {
             const token = process.env.BOT_TOKEN;
             const chatId = process.env.CHAT_ID;
@@ -42,16 +67,15 @@ jobs:
               throw new Error("Falta configuração do Telegram.");
             }
 
-            const base = "https://biquote.io/api";
             const response = await fetch(
-              `${base}/EURUSD/ohlc?interval=1m&limit=100`,
-              { headers: { "Accept": "application/json" } }
+              "https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=100",
+              { headers: { Accept: "application/json" } }
             );
 
             console.log("Velas HTTP:", response.status);
 
             if (!response.ok) {
-              throw new Error("Não foi possível obter as velas da BiQuote.");
+              throw new Error("Erro ao obter velas da BiQuote.");
             }
 
             const raw = await response.json();
@@ -61,12 +85,19 @@ jobs:
               .filter(c => !c.isOpen)
               .map(c => ({
                 open: Number(c.open),
+                high: Number(c.high),
+                low: Number(c.low),
                 close: Number(c.close),
                 time: c.time || c.timestamp || c.openTime
               }))
               .filter(c =>
                 Number.isFinite(c.open) &&
-                Number.isFinite(c.close)
+                Number.isFinite(c.high) &&
+                Number.isFinite(c.low) &&
+                Number.isFinite(c.close) &&
+                c.high >= c.low &&
+                c.high >= Math.max(c.open, c.close) &&
+                c.low <= Math.min(c.open, c.close)
               );
 
             console.log("Velas fechadas:", candles.length);
@@ -76,57 +107,62 @@ jobs:
             }
 
             const closes = candles.map(c => c.close);
-
-            function ema(values, period) {
-              const k = 2 / (period + 1);
-              let result = values[0];
-              for (let i = 1; i < values.length; i++) {
-                result = values[i] * k + result * (1 - k);
-              }
-              return result;
-            }
-
-            const ema9 = ema(closes.slice(-40), 9);
-            const ema21 = ema(closes.slice(-40), 21);
-
-            let gains = 0;
-            let losses = 0;
-
-            for (let i = closes.length - 14; i < closes.length; i++) {
-              const diff = closes[i] - closes[i - 1];
-              if (diff > 0) gains += diff;
-              else losses -= diff;
-            }
-
-            const rsi = losses === 0
-              ? 100
-              : 100 - 100 / (1 + gains / losses);
-
             const last = candles[candles.length - 1];
             const previous = candles[candles.length - 2];
 
+            const ema9 = ema(closes.slice(-40), 9);
+            const ema21 = ema(closes.slice(-60), 21);
+            const rsi = calcularRSI(closes);
+
+            const recent = candles.slice(-11, -1);
+
+            const averageRange = recent.reduce(
+              (sum, c) => sum + (c.high - c.low), 0
+            ) / recent.length;
+
+            const candleRange = last.high - last.low;
+            const candleBody = Math.abs(last.close - last.open);
+
+            const minimumBody = averageRange * 0.15;
+            const minimumTrend = averageRange * 0.08;
+
             const trendUp = ema9 > ema21;
             const trendDown = ema9 < ema21;
+
             const bullish = last.close > last.open;
             const bearish = last.close < last.open;
+
             const priceUp = last.close > previous.close;
             const priceDown = last.close < previous.close;
 
+            const strongMovement =
+              candleRange > 0 &&
+              candleBody >= minimumBody;
+
+            const strongTrend =
+              Math.abs(ema9 - ema21) >= minimumTrend;
+
+            const rsiCall = rsi >= 54 && rsi <= 66;
+            const rsiPut = rsi >= 34 && rsi <= 46;
+
             let signal = "AGUARDAR";
 
-            if (
-              trendUp && bullish && priceUp &&
-              rsi >= 54 && rsi <= 66
-            ) {
-              signal = "CALL";
-            } else if (
-              trendDown && bearish && priceDown &&
-              rsi >= 34 && rsi <= 46
-            ) {
-              signal = "PUT";
-            }
+            const callConfirmed =
+              trendUp && strongTrend && bullish &&
+              priceUp && strongMovement && rsiCall;
+
+            const putConfirmed =
+              trendDown && strongTrend && bearish &&
+              priceDown && strongMovement && rsiPut;
+
+            if (callConfirmed) signal = "CALL";
+            else if (putConfirmed) signal = "PUT";
 
             console.log("RSI:", rsi.toFixed(1));
+            console.log("EMA 9:", ema9);
+            console.log("EMA 21:", ema21);
+            console.log("Força da tendência:", strongTrend);
+            console.log("Movimento suficiente:", strongMovement);
             console.log("Sinal:", signal);
 
             if (signal === "AGUARDAR") {
@@ -146,7 +182,7 @@ jobs:
             const key = `${last.time || last.close}-${signal}`;
 
             if (old.lastKey === key) {
-              console.log("Este sinal já foi enviado.");
+              console.log("Sinal já enviado. Não repetir.");
               return;
             }
 
@@ -157,6 +193,7 @@ jobs:
               `SINAL: ${signal}\n` +
               `RSI: ${rsi.toFixed(1)}\n` +
               `Preço: ${last.close}\n` +
+              `Expiração indicativa: 1 minuto\n` +
               `⚠️ Sinal experimental. Confirma no gráfico.`;
 
             const telegram = await fetch(
