@@ -1,25 +1,46 @@
-name: Test Telegram Send
+
+name: Testar Telegram
 
 on:
   workflow_dispatch:
 
 jobs:
-  test-send:
+  telegram-test:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Send test message
+      - name: Enviar mensagem de teste
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: "8157979482"
         run: |
-          TOKEN="$(printf '%s' "$BOT_TOKEN" | tr -d '\r\n ')"
+          python - <<'PY'
+          import os
+          import json
+          import urllib.request
 
-          if [ -z "$TOKEN" ]; then
-            echo "Token não encontrado"
-            exit 1
-          fi
+          token = os.environ.get("BOT_TOKEN")
+          chat_id = os.environ.get("CHAT_ID")
 
-          curl --fail --silent --show-error \
-            -X POST \
-            "https://api.telegram.org/bot${TOKEN}/sendMessage" \
-            -d "chat_id=8157979482" \
-            --data-urlencode "text=GPT-6 Pocket Signals PRO: teste de envio concluído com sucesso!"
+          if not token:
+              raise RuntimeError("Falta o secret TELEGRAM_BOT_TOKEN.")
+
+          payload = json.dumps({
+              "chat_id": chat_id,
+              "text": "✅ GPT-6 POCKET SIGNALS PRO\n\nTeste do Telegram concluído com sucesso!\nO bot consegue enviar mensagens."
+          }).encode("utf-8")
+
+          request = urllib.request.Request(
+              "https://api.telegram.org/bot" + token + "/sendMessage",
+              data=payload,
+              headers={"Content-Type": "application/json"}
+          )
+
+          with urllib.request.urlopen(request, timeout=30) as response:
+              result = json.loads(response.read().decode("utf-8"))
+
+          if not result.get("ok"):
+              raise RuntimeError("Telegram não confirmou o envio.")
+
+          print("MENSAGEM DE TESTE ENVIADA COM SUCESSO!")
+          PY
