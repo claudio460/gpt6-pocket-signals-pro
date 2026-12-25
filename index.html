@@ -55,7 +55,7 @@ small{color:#aab5c8;line-height:1.6}
 <h3>Desempenho do motor OTC</h3>
 <p id="statsStatus">A carregar estatísticas...</p>
 <div id="stats"></div>
-<p><small>As análises AGUARDAR não contam como operações. A precisão considera apenas acertos e erros avaliados. Resultados anteriores não garantem resultados futuros.</small></p>
+<p><small>AGUARDAR é uma análise, não uma operação. A precisão considera apenas CALL e PUT avaliados. Resultados anteriores não garantem resultados futuros.</small></p>
 </div>
 
 <div class="card">
@@ -91,7 +91,7 @@ let updating=false;
 
 function show(id,value){
  const el=document.getElementById(id);
- if(el) el.textContent=value;
+ if(el)el.textContent=value;
 }
 
 function formatDate(value){
@@ -105,7 +105,8 @@ function getDayKey(value){
  const d=new Date(value);
  if(Number.isNaN(d.getTime()))return "Data desconhecida";
  const p=new Intl.DateTimeFormat("en-CA",{
-  timeZone:"Europe/Bucharest",year:"numeric",month:"2-digit",day:"2-digit"
+  timeZone:"Europe/Bucharest",
+  year:"numeric",month:"2-digit",day:"2-digit"
  }).formatToParts(d);
  const o={};
  p.forEach(x=>o[x.type]=x.value);
@@ -118,26 +119,55 @@ function normalizeResult(value){
  return "PENDENTE";
 }
 
+function getSignal(item){
+ return String(item.sinal||"").trim().toUpperCase();
+}
+
+function getEffectiveResult(item){
+ if(getSignal(item)==="AGUARDAR")return "ANALISE";
+ return normalizeResult(item.resultado);
+}
+
 function makeStat(label,value){
  const cell=document.createElement("div");
  cell.className="stat";
+
  const title=document.createElement("span");
  title.className="stat-title";
  title.textContent=label;
+
  const number=document.createElement("strong");
  number.textContent=value;
+
  cell.appendChild(title);
  cell.appendChild(number);
  return cell;
 }
 
 function getCounters(items){
- const c={ANALISES:items.length,CALL:0,PUT:0,ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0};
+ const c={
+  ANALISES:items.length,
+  AGUARDAR:0,
+  CALL:0,
+  PUT:0,
+  ACERTO:0,
+  ERRO:0,
+  EMPATE:0,
+  PENDENTE:0
+ };
+
  items.forEach(item=>{
-  const s=String(item.sinal||"").toUpperCase();
-  const r=normalizeResult(item.resultado);
+  const s=getSignal(item);
+  const r=getEffectiveResult(item);
+
+  if(s==="AGUARDAR"){
+   c.AGUARDAR++;
+   return;
+  }
+
   if(s==="CALL")c.CALL++;
   if(s==="PUT")c.PUT++;
+
   if(s==="CALL"||s==="PUT"){
    if(r==="ACERTO")c.ACERTO++;
    if(r==="ERRO")c.ERRO++;
@@ -145,23 +175,28 @@ function getCounters(items){
    if(r==="PENDENTE")c.PENDENTE++;
   }
  });
+
  return c;
 }
 
 function accuracy(c){
  const evaluated=c.ACERTO+c.ERRO;
- return evaluated?(c.ACERTO/evaluated*100).toFixed(1)+"%":"—";
+ return evaluated
+  ?(c.ACERTO/evaluated*100).toFixed(1)+"%"
+  :"—";
 }
 
 function renderStats(items){
  const box=document.getElementById("stats");
  box.innerHTML="";
+
  const c=getCounters(items);
  const grid=document.createElement("div");
  grid.className="stat-grid";
 
  [
   ["Total de análises",c.ANALISES],
+  ["AGUARDAR",c.AGUARDAR],
   ["CALL",c.CALL],
   ["PUT",c.PUT],
   ["ACERTOS",c.ACERTO],
@@ -177,19 +212,33 @@ function renderStats(items){
 function renderDailyReport(items){
  const box=document.getElementById("dailyReport");
  box.innerHTML="";
+
  const days={};
 
  items.forEach(item=>{
   const day=getDayKey(item.data_utc);
+
   if(!days[day]){
-   days[day]={ANALISES:0,CALL:0,PUT:0,ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0};
+   days[day]={
+    ANALISES:0,AGUARDAR:0,CALL:0,PUT:0,
+    ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0
+   };
   }
+
   const d=days[day];
+  const s=getSignal(item);
+  const r=getEffectiveResult(item);
+
   d.ANALISES++;
-  const s=String(item.sinal||"").toUpperCase();
-  const r=normalizeResult(item.resultado);
+
+  if(s==="AGUARDAR"){
+   d.AGUARDAR++;
+   return;
+  }
+
   if(s==="CALL")d.CALL++;
   if(s==="PUT")d.PUT++;
+
   if(s==="CALL"||s==="PUT"){
    if(r==="ACERTO")d.ACERTO++;
    if(r==="ERRO")d.ERRO++;
@@ -199,6 +248,7 @@ function renderDailyReport(items){
  });
 
  const dates=Object.keys(days).sort().reverse();
+
  if(!dates.length){
   box.textContent="Ainda não existem análises OTC.";
   show("dailyStatus","Sem dados disponíveis.");
@@ -211,17 +261,21 @@ function renderDailyReport(items){
   const d=days[day];
   const section=document.createElement("div");
   section.className="daily-day";
+
   const heading=document.createElement("h4");
   heading.textContent=day.split("-").reverse().join("/");
+
   const info=document.createElement("p");
   info.textContent=
    "Análises: "+d.ANALISES+
+   " | AGUARDAR: "+d.AGUARDAR+
    " | CALL: "+d.CALL+
    " | PUT: "+d.PUT+
    " | Acertos: "+d.ACERTO+
    " | Erros: "+d.ERRO+
    " | Empates: "+d.EMPATE+
    " | Pendentes: "+d.PENDENTE;
+
   section.appendChild(heading);
   section.appendChild(info);
   box.appendChild(section);
@@ -231,9 +285,12 @@ function renderDailyReport(items){
 function renderOverall(items){
  const box=document.getElementById("overallSummary");
  box.innerHTML="";
+
  const c=getCounters(items);
+
  [
   ["Total de análises",c.ANALISES],
+  ["AGUARDAR",c.AGUARDAR],
   ["CALL",c.CALL],
   ["PUT",c.PUT],
   ["ACERTOS",c.ACERTO],
@@ -242,19 +299,30 @@ function renderOverall(items){
   ["PENDENTES",c.PENDENTE],
   ["Precisão geral",accuracy(c)]
  ].forEach(([l,v])=>box.appendChild(makeStat(l,v)));
+
  show("overallStatus",c.ANALISES+" análises registadas.");
 }
 
 async function loadPermanentHistory(){
  const box=document.getElementById("history");
+
  try{
-  const response=await fetch(HISTORY_URL+"?t="+Date.now(),{cache:"no-store"});
+  const response=await fetch(
+   HISTORY_URL+"?t="+Date.now(),
+   {cache:"no-store"}
+  );
+
   if(!response.ok)throw new Error("Histórico OTC indisponível.");
+
   const items=await response.json();
-  if(!Array.isArray(items))throw new Error("Formato de histórico inválido.");
+
+  if(!Array.isArray(items)){
+   throw new Error("Formato de histórico inválido.");
+  }
 
   show("historyStatus",items.length+" registos OTC guardados.");
   show("statsStatus","Estatísticas exclusivas EUR/USD OTC.");
+
   renderStats(items);
   renderDailyReport(items);
   renderOverall(items);
@@ -265,6 +333,7 @@ async function loadPermanentHistory(){
   }
 
   box.innerHTML="";
+
   items.slice().reverse().slice(0,50).forEach(item=>{
    const div=document.createElement("div");
    div.className="history-item";
@@ -277,11 +346,12 @@ async function loadPermanentHistory(){
    motor.textContent="Motor: "+(item.motor||"Motor OTC M1");
    div.appendChild(motor);
 
+   const signalName=getSignal(item);
    const signal=document.createElement("div");
-   signal.textContent="Análise: "+(item.sinal||"—");
+   signal.textContent="Análise: "+(signalName||"—");
    signal.className=
-    item.sinal==="CALL"?"good":
-    item.sinal==="PUT"?"bad":"wait";
+    signalName==="CALL"?"good":
+    signalName==="PUT"?"bad":"wait";
    div.appendChild(signal);
 
    const details=document.createElement("div");
@@ -290,12 +360,16 @@ async function loadPermanentHistory(){
     " | Saída: "+(item.preco_saida??"—");
    div.appendChild(details);
 
-   const result=normalizeResult(item.resultado);
+   const result=getEffectiveResult(item);
    const outcome=document.createElement("div");
-   outcome.textContent="Resultado: "+result;
+
+   outcome.textContent=
+    "Resultado: "+(result==="ANALISE"?"ANÁLISE — SEM OPERAÇÃO":result);
+
    outcome.className=
     result==="ACERTO"?"good":
     result==="ERRO"?"bad":"wait";
+
    div.appendChild(outcome);
 
    const extra=document.createElement("small");
@@ -304,9 +378,11 @@ async function loadPermanentHistory(){
     " | Força: "+(item.forca??"—")+"%"+
     " | RSI: "+(item.rsi??"—")+
     " | Velas: "+(item.velas??"—");
+
    div.appendChild(extra);
    box.appendChild(div);
   });
+
  }catch(error){
   show("historyStatus","Não foi possível carregar o histórico OTC.");
   show("statsStatus","Estatísticas indisponíveis.");
@@ -318,46 +394,71 @@ async function loadPermanentHistory(){
 
 function runAnalysis(data){
  const signal=String(data.signal||"AGUARDAR").toUpperCase();
+
  show("signal",signal);
+
  const el=document.getElementById("signal");
- el.className="signal "+(signal==="CALL"?"good":signal==="PUT"?"bad":"wait");
+ el.className="signal "+
+  (signal==="CALL"?"good":
+   signal==="PUT"?"bad":"wait");
+
  show("status","Sinal oficial calculado pelo GitHub Actions.");
  show("rsi","RSI: "+(data.rsi??"—"));
  show("score","Pontuação: "+(data.score??"—"));
  show("confidence","Força: "+(data.confidence??data.forca??"—"));
- show("reason",data.reason||"Sem explicação adicional.");
+ show("reason",data.reason||"Aguardando análise.");
 }
 
 async function updateMarket(){
  if(updating)return;
+
  updating=true;
+
  const button=document.getElementById("refresh");
  button.disabled=true;
  button.textContent="A ATUALIZAR...";
 
  try{
-  const response=await fetch(MARKET_URL+"?t="+Date.now(),{cache:"no-store"});
-  if(!response.ok)throw new Error("Não foi possível obter otc-market.json.");
+  const response=await fetch(
+   MARKET_URL+"?t="+Date.now(),
+   {cache:"no-store"}
+  );
+
+  if(!response.ok){
+   throw new Error("Não foi possível obter otc-market.json.");
+  }
+
   const data=await response.json();
 
-  if(data.symbol!=="po.EURUSD_otc")throw new Error("O ficheiro não contém EUR/USD OTC.");
-  if(!Array.isArray(data.candles))throw new Error("Não foram encontradas velas OTC.");
+  if(data.symbol!=="po.EURUSD_otc"){
+   throw new Error("O ficheiro não contém EUR/USD OTC.");
+  }
+
+  if(!Array.isArray(data.candles)){
+   throw new Error("Não foram encontradas velas OTC.");
+  }
 
   const candles=data.candles.filter(c=>
    c.complete===true&&
-   ["open","high","low","close"].every(k=>Number.isFinite(Number(c[k])))
+   ["open","high","low","close"].every(
+    k=>Number.isFinite(Number(c[k]))
+   )
   );
 
-  if(candles.length<60)throw new Error("Menos de 60 velas OTC fechadas disponíveis.");
+  if(candles.length<60){
+   throw new Error("Menos de 60 velas OTC fechadas disponíveis.");
+  }
 
   show("connection","Ligação OTCFeed: dados recebidos");
   document.getElementById("connection").className="good";
 
   const price=data.price??candles[candles.length-1].close;
+
   show("price","Preço: "+Number(price).toFixed(5));
   show("updated","Atualização: "+formatDate(data.updated_at));
   show("bars","Velas fechadas: "+candles.length);
   show("delay","Atraso mínimo da fonte: "+(data.delay_minutes??15)+" minutos");
+
   runAnalysis(data);
 
  }catch(error){
@@ -376,6 +477,7 @@ async function updateMarket(){
 
 loadPermanentHistory();
 updateMarket();
+
 setInterval(updateMarket,60000);
 setInterval(loadPermanentHistory,300000);
 </script>
