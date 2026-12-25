@@ -1,10 +1,9 @@
-
-name: Telegram Signals
+name: Telegram Signals OTC
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "7 * * * *"
 
 permissions:
   contents: write
@@ -21,221 +20,249 @@ jobs:
       - name: Abrir repositório
         uses: actions/checkout@v4
 
-      - name: Configurar Node
-        uses: actions/setup-node@v4
+      - name: Configurar Python
+        uses: actions/setup-python@v5
         with:
-          node-version: 20
+          python-version: "3.12"
 
-      - name: Analisar mercado e enviar sinal
+      - name: Obter dados EUR/USD OTC e analisar
         env:
+          OTCFEED_API_KEY: ${{ secrets.OTCFEED_API_KEY }}
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: "8157979482"
         run: |
-          node <<'NODE'
-          const fs = require("fs");
+          python - <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.parse
+          import datetime
+          import math
 
-          function ema(values, period) {
-            const k = 2 / (period + 1);
-            let result = values[0];
-            for (let i = 1; i < values.length; i++) {
-              result = values[i] * k + result * (1 - k);
-            }
-            return result;
-          }
+          BASE = "https://otcfeed.com"
+          SYMBOL = "po.EURUSD_otc"
 
-          function calcularRSI(values, period = 14) {
-            let gains = 0;
-            let losses = 0;
+          key = os.environ.get("OTCFEED_API_KEY")
+          if not key:
+              raise RuntimeError("Falta o segredo OTCFEED_API_KEY no GitHub.")
 
-            for (let i = values.length - period; i < values.length; i++) {
-              const change = values[i] - values[i - 1];
-              if (change > 0) gains += change;
-              else losses -= change;
-            }
+          params = urllib.parse.urlencode({
+              "symbol": SYMBOL,
+              "tf": "1m",
+              "limit": 100
+          })
 
-            if (losses === 0 && gains === 0) return 50;
-            if (losses === 0) return 100;
-
-            return 100 - 100 / (1 + gains / losses);
-          }
-
-          async function main() {
-            const token = process.env.BOT_TOKEN;
-            const chatId = process.env.CHAT_ID;
-
-            if (!token || !chatId) {
-              throw new Error("Falta configuração do Telegram.");
-            }
-
-            const response = await fetch(
-              "https://biquote.io/api/EURUSD/ohlc?interval=1m&limit=100",
-              { headers: { Accept: "application/json" } }
-            );
-
-            console.log("Velas HTTP:", response.status);
-
-            if (!response.ok) {
-              throw new Error("Erro ao obter velas da BiQuote.");
-            }
-
-            const raw = await response.json();
-            const source = Array.isArray(raw.bars) ? raw.bars : [];
-
-            const candles = source
-              .filter(c => !c.isOpen)
-              .map(c => ({
-                open: Number(c.open),
-                high: Number(c.high),
-                low: Number(c.low),
-                close: Number(c.close),
-                time: c.time || c.timestamp || c.openTime
-              }))
-              .filter(c =>
-                Number.isFinite(c.open) &&
-                Number.isFinite(c.high) &&
-                Number.isFinite(c.low) &&
-                Number.isFinite(c.close) &&
-                c.high >= c.low &&
-                c.high >= Math.max(c.open, c.close) &&
-                c.low <= Math.min(c.open, c.close)
-              );
-
-            console.log("Velas fechadas:", candles.length);
-
-            if (candles.length < 60) {
-              throw new Error("Dados insuficientes para análise.");
-            }
-
-            const closes = candles.map(c => c.close);
-            const last = candles[candles.length - 1];
-            const previous = candles[candles.length - 2];
-
-            const ema9 = ema(closes.slice(-40), 9);
-            const ema21 = ema(closes.slice(-60), 21);
-            const rsi = calcularRSI(closes);
-
-            const recent = candles.slice(-11, -1);
-
-            const averageRange = recent.reduce(
-              (sum, c) => sum + (c.high - c.low), 0
-            ) / recent.length;
-
-            const candleRange = last.high - last.low;
-            const candleBody = Math.abs(last.close - last.open);
-
-            const minimumBody = averageRange * 0.15;
-            const minimumTrend = averageRange * 0.08;
-
-            const trendUp = ema9 > ema21;
-            const trendDown = ema9 < ema21;
-
-            const bullish = last.close > last.open;
-            const bearish = last.close < last.open;
-
-            const priceUp = last.close > previous.close;
-            const priceDown = last.close < previous.close;
-
-            const strongMovement =
-              candleRange > 0 &&
-              candleBody >= minimumBody;
-
-            const strongTrend =
-              Math.abs(ema9 - ema21) >= minimumTrend;
-
-            const rsiCall = rsi >= 54 && rsi <= 66;
-            const rsiPut = rsi >= 34 && rsi <= 46;
-
-            let signal = "AGUARDAR";
-
-            const callConfirmed =
-              trendUp && strongTrend && bullish &&
-              priceUp && strongMovement && rsiCall;
-
-            const putConfirmed =
-              trendDown && strongTrend && bearish &&
-              priceDown && strongMovement && rsiPut;
-
-            if (callConfirmed) signal = "CALL";
-            else if (putConfirmed) signal = "PUT";
-
-            console.log("RSI:", rsi.toFixed(1));
-            console.log("EMA 9:", ema9);
-            console.log("EMA 21:", ema21);
-            console.log("Força da tendência:", strongTrend);
-            console.log("Movimento suficiente:", strongMovement);
-            console.log("Sinal:", signal);
-
-            if (signal === "AGUARDAR") {
-              console.log("Sem sinal. Não enviar.");
-              return;
-            }
-
-            const statePath = "telegram-state.json";
-            let old = {};
-
-            if (fs.existsSync(statePath)) {
-              try {
-                old = JSON.parse(fs.readFileSync(statePath, "utf8"));
-              } catch {}
-            }
-
-            const key = `${last.time || last.close}-${signal}`;
-
-            if (old.lastKey === key) {
-              console.log("Sinal já enviado. Não repetir.");
-              return;
-            }
-
-            const message =
-              `📊 GPT-6 POCKET SIGNALS PRO\n` +
-              `Par: EUR/USD\n` +
-              `Período: M1\n` +
-              `SINAL: ${signal}\n` +
-              `RSI: ${rsi.toFixed(1)}\n` +
-              `Preço: ${last.close}\n` +
-              `Expiração indicativa: 1 minuto\n` +
-              `⚠️ Sinal experimental. Confirma no gráfico.`;
-
-            const telegram = await fetch(
-              `https://api.telegram.org/bot${token}/sendMessage`,
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  chat_id: chatId,
-                  text: message
-                })
+          request = urllib.request.Request(
+              BASE + "/v1/candles?" + params,
+              headers={
+                  "Authorization": "Bearer " + key,
+                  "Accept": "application/json"
               }
-            );
+          )
 
-            const result = await telegram.json();
+          with urllib.request.urlopen(request, timeout=30) as response:
+              data = json.loads(response.read().decode("utf-8"))
 
-            if (!telegram.ok || !result.ok) {
-              throw new Error("Erro ao enviar mensagem Telegram.");
-            }
+          if not data.get("ok"):
+              raise RuntimeError("A API não confirmou os dados.")
 
-            fs.writeFileSync(
-              statePath,
-              JSON.stringify({ lastKey: key }, null, 2)
-            );
+          candles = data.get("candles", [])
+          candles = [
+              c for c in candles
+              if c.get("complete") is True
+              and all(
+                  isinstance(c.get(k), (int, float))
+                  and math.isfinite(c[k])
+                  for k in ("time", "open", "high", "low", "close")
+              )
+          ]
 
-            console.log("Sinal enviado:", signal);
+          candles.sort(key=lambda c: c["time"])
+
+          print("Ativo:", SYMBOL)
+          print("Velas fechadas recebidas:", len(candles))
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          result = {
+              "asset": "EUR/USD OTC",
+              "symbol": SYMBOL,
+              "timeframe": "M1",
+              "source": "OTCFeed - Pocket Option",
+              "delay_minutes": 15,
+              "warning": "Dados gratuitos atrasados. Não usar para operações em tempo real.",
+              "updated_at": now.isoformat(),
+              "signal": "AGUARDAR",
+              "reason": "Aguardando dados suficientes.",
+              "price": None,
+              "rsi": None,
+              "candles": candles[-60:]
           }
 
-          main().catch(error => {
-            console.error(error);
-            process.exit(1);
-          });
-          NODE
+          if len(candles) < 60:
+              result["reason"] = "Menos de 60 velas fechadas disponíveis."
+          else:
+              recent = candles[-60:]
 
-      - name: Guardar estado do último sinal
+              continuous = all(
+                  recent[i]["time"] - recent[i - 1]["time"] == 60
+                  for i in range(1, len(recent))
+              )
+
+              if not continuous:
+                  result["reason"] = "Existem intervalos sem velas. Análise suspensa."
+              else:
+                  closes = [c["close"] for c in recent]
+
+                  def ema(values, period):
+                      alpha = 2 / (period + 1)
+                      value = values[0]
+                      for item in values[1:]:
+                          value = item * alpha + value * (1 - alpha)
+                      return value
+
+                  gains = []
+                  losses = []
+
+                  for i in range(len(closes) - 14, len(closes)):
+                      change = closes[i] - closes[i - 1]
+                      gains.append(max(change, 0))
+                      losses.append(max(-change, 0))
+
+                  avg_gain = sum(gains) / 14
+                  avg_loss = sum(losses) / 14
+
+                  if avg_loss == 0:
+                      rsi = 100 if avg_gain > 0 else 50
+                  else:
+                      rsi = 100 - (100 / (1 + avg_gain / avg_loss))
+
+                  ema9 = ema(closes[-40:], 9)
+                  ema21 = ema(closes[-60:], 21)
+
+                  last = recent[-1]
+                  previous = recent[-2]
+
+                  average_range = sum(
+                      c["high"] - c["low"] for c in recent[-11:-1]
+                  ) / 10
+
+                  candle_range = last["high"] - last["low"]
+                  candle_body = abs(last["close"] - last["open"])
+
+                  strong_movement = (
+                      candle_range > 0
+                      and candle_body >= average_range * 0.15
+                  )
+
+                  strong_trend = (
+                      abs(ema9 - ema21) >= average_range * 0.08
+                  )
+
+                  bullish = last["close"] > last["open"]
+                  bearish = last["close"] < last["open"]
+
+                  call_confirmed = (
+                      ema9 > ema21
+                      and strong_trend
+                      and bullish
+                      and last["close"] > previous["close"]
+                      and strong_movement
+                      and 54 <= rsi <= 66
+                  )
+
+                  put_confirmed = (
+                      ema9 < ema21
+                      and strong_trend
+                      and bearish
+                      and last["close"] < previous["close"]
+                      and strong_movement
+                      and 34 <= rsi <= 46
+                  )
+
+                  signal = "AGUARDAR"
+                  if call_confirmed:
+                      signal = "CALL"
+                  elif put_confirmed:
+                      signal = "PUT"
+
+                  result.update({
+                      "signal": signal,
+                      "reason": "Análise experimental de velas fechadas.",
+                      "price": last["close"],
+                      "rsi": round(rsi, 2),
+                      "last_candle_time": last["time"],
+                      "ema9": ema9,
+                      "ema21": ema21
+                  })
+
+          with open("otc-market.json", "w", encoding="utf-8") as f:
+              json.dump(result, f, ensure_ascii=False, indent=2)
+
+          print("Sinal:", result["signal"])
+          print("Preço:", result["price"])
+          print("RSI:", result["rsi"])
+          print("Dados guardados em otc-market.json")
+
+          signal = result["signal"]
+          token = os.environ.get("BOT_TOKEN")
+          chat_id = os.environ.get("CHAT_ID")
+
+          if signal in ("CALL", "PUT") and token and chat_id:
+              state_path = "telegram-state.json"
+              old = {}
+
+              if os.path.exists(state_path):
+                  try:
+                      with open(state_path, encoding="utf-8") as f:
+                          old = json.load(f)
+                  except Exception:
+                      old = {}
+
+              signal_key = str(result.get("last_candle_time")) + "-" + signal
+
+              if old.get("lastKey") != signal_key:
+                  message = (
+                      "📊 GPT-6 POCKET SIGNALS PRO\n"
+                      "Par: EUR/USD OTC — Pocket Option\n"
+                      "Período: M1\n"
+                      "SINAL EXPERIMENTAL: " + signal + "\n"
+                      "Preço: " + str(result["price"]) + "\n"
+                      "RSI: " + str(result["rsi"]) + "\n"
+                      "⚠️ Dados gratuitos com pelo menos 15 minutos de atraso.\n"
+                      "⚠️ Consulta horária. Não usar como entrada em tempo real."
+                  )
+
+                  payload = json.dumps({
+                      "chat_id": chat_id,
+                      "text": message
+                  }).encode("utf-8")
+
+                  telegram_request = urllib.request.Request(
+                      "https://api.telegram.org/bot" + token + "/sendMessage",
+                      data=payload,
+                      headers={"Content-Type": "application/json"}
+                  )
+
+                  with urllib.request.urlopen(telegram_request, timeout=30) as response:
+                      telegram_result = json.loads(response.read().decode("utf-8"))
+
+                  if not telegram_result.get("ok"):
+                      raise RuntimeError("O Telegram não confirmou o envio.")
+
+                  with open(state_path, "w", encoding="utf-8") as f:
+                      json.dump({"lastKey": signal_key}, f, indent=2)
+
+                  print("Sinal enviado ao Telegram.")
+              else:
+                  print("Este sinal já foi enviado.")
+          else:
+              print("Sem sinal CALL/PUT. Nenhuma mensagem enviada.")
+          PY
+
+      - name: Guardar dados OTC e estado
         run: |
-          if [ -f telegram-state.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add telegram-state.json
-            git diff --cached --quiet || git commit -m "Guardar último sinal Telegram"
-            git push
-          else
-            echo "Nenhum sinal novo. Nada para guardar."
-          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add otc-market.json telegram-state.json
+          git diff --cached --quiet || git commit -m "Atualizar dados EUR/USD OTC"
+          git push
