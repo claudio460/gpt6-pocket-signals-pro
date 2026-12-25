@@ -1,9 +1,10 @@
+
 <!DOCTYPE html>
 <html lang="pt">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GPT-6 Pocket Signals PRO</title>
+<title>GPT-6 Pocket Signals PRO — OTC</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:16px;background:#090e19;color:#fff;font-family:Arial,sans-serif}
@@ -30,19 +31,20 @@ small{color:#aab5c8;line-height:1.6}
 
 <header>
 <h1>GPT-6 POCKET SIGNALS PRO</h1>
-<p>EUR/USD Forex — M1</p>
+<p>EUR/USD OTC — M1</p>
 </header>
 
 <div class="card">
 <h3>Ligação ao mercado</h3>
 <p id="connection">A verificar...</p>
-<p id="price">Preço médio: —</p>
+<p id="price">Preço: —</p>
 <p id="updated">Atualização: —</p>
 <p id="bars">Velas fechadas: —</p>
+<p id="delay">Atraso dos dados: pelo menos 15 minutos</p>
 </div>
 
 <div class="card">
-<h3>Motor atual</h3>
+<h3>Motor principal — OTC</h3>
 <div class="signal wait" id="signal">AGUARDAR</div>
 <p id="status">A obter dados...</p>
 <p id="rsi">RSI: —</p>
@@ -52,33 +54,31 @@ small{color:#aab5c8;line-height:1.6}
 </div>
 
 <div class="card">
-<h3>Motor experimental — PUT 03h</h3>
+<h3>Motor experimental — PUT 03h UTC</h3>
 <div class="signal wait" id="experimentalSignal">AGUARDAR</div>
 <p id="experimentalStatus">Aguardando análise.</p>
 <p id="experimentalScore">Pontuação: —</p>
 <p id="experimentalRsi">RSI: —</p>
-<p>Regra experimental; não é uma previsão garantida.</p>
+<p><small>Regra experimental; não é uma previsão garantida.</small></p>
 </div>
 
 <div class="card">
 <h3>Desempenho dos motores</h3>
 <p id="statsStatus">A carregar estatísticas...</p>
 <div id="stats"></div>
-<p><small>A percentagem é calculada sobre acertos e erros avaliados. Empates e pendentes não entram no cálculo. Resultados experimentais, sem descontar spread ou comissões.</small></p>
+<p><small>Percentagens calculadas sobre acertos e erros avaliados. Resultados experimentais.</small></p>
 </div>
 
 <div class="card">
 <h3>Relatório de desempenho diário</h3>
 <p id="dailyStatus">A aguardar dados...</p>
 <div id="dailyReport"></div>
-<p><small>Os resultados são agrupados pela data local da Roménia. A precisão considera apenas acertos e erros avaliados.</small></p>
 </div>
 
 <div class="card">
 <h3>Resumo geral acumulado</h3>
 <p id="overallStatus">A carregar resumo geral...</p>
 <div id="overallSummary" class="stat-grid"></div>
-<p><small>Registos com a mesma data, ativo, entrada e saída são agrupados. Quando os motores divergem, o resumo usa o primeiro registo do grupo. Consulta o desempenho por motor para comparar os sinais.</small></p>
 </div>
 
 <div class="card">
@@ -92,13 +92,14 @@ small{color:#aab5c8;line-height:1.6}
 <a class="pocket-button" href="https://pocketoption.com/" target="_blank" rel="noopener noreferrer">ABRIR POCKET OPTION</a>
 
 <p><small>
-Dados BiQuote EUR/USD Forex, não OTC.
-Expiração de referência: 1 minuto.
-Não executa operações. Resultados experimentais não garantem ganhos.
+Fonte: OTCFeed — EUR/USD OTC.
+Dados gratuitos com pelo menos 15 minutos de atraso.
+A atualização do ficheiro depende também do horário do GitHub Actions.
+Não executa operações. Sinais experimentais sem garantia de ganhos.
 </small></p>
 
 <script>
-const API="https://biquote.io/api";
+const MARKET_URL="https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/otc-market.json";
 const HISTORY_URL="https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/experimental-history.json";
 
 let marketCandles=[];
@@ -279,14 +280,8 @@ function renderOverallSummary(items){
 
  const movements=Array.from(unique.values());
  const totals={
-  sinais:0,
-  acertos:0,
-  erros:0,
-  empates:0,
-  pendentes:0,
-  call:0,
-  put:0,
-  aguardar:0
+  sinais:0,acertos:0,erros:0,empates:0,pendentes:0,
+  call:0,put:0,aguardar:0
  };
 
  movements.forEach(item=>{
@@ -310,18 +305,14 @@ function renderOverallSummary(items){
  const precisao=avaliados?
   (totals.acertos/avaliados*100).toFixed(1)+"%":"—";
 
- show("overallStatus",movements.length+" movimentos únicos analisados em todos os dias.");
+ show("overallStatus",movements.length+" movimentos únicos analisados.");
 
  [
   ["Total de movimentos",totals.sinais],
-  ["CALL",totals.call],
-  ["PUT",totals.put],
-  ["AGUARDAR",totals.aguardar],
-  ["ACERTOS",totals.acertos],
-  ["ERROS",totals.erros],
-  ["EMPATES",totals.empates],
-  ["PENDENTES",totals.pendentes],
-  ["Precisão geral",precisao]
+  ["CALL",totals.call],["PUT",totals.put],
+  ["AGUARDAR",totals.aguardar],["ACERTOS",totals.acertos],
+  ["ERROS",totals.erros],["EMPATES",totals.empates],
+  ["PENDENTES",totals.pendentes],["Precisão geral",precisao]
  ].forEach(([label,value])=>{
   box.appendChild(makeStat(label,value));
  });
@@ -389,50 +380,64 @@ async function loadPermanentHistory(){
 async function updateMarket(){
  if(updating)return;
  updating=true;
+
  const button=document.getElementById("refresh");
  button.disabled=true;
  button.textContent="A ATUALIZAR...";
 
  try{
-  const responses=await Promise.all([
-   fetch(API+"/EURUSD?allowStale=false",{cache:"no-store"}),
-   fetch(API+"/EURUSD/ohlc?interval=1m&limit=100",{cache:"no-store"})
-  ]);
-  if(!responses[0].ok||!responses[1].ok)
-   throw new Error("Erro ao obter dados da BiQuote.");
+  const response=await fetch(MARKET_URL+"?t="+Date.now(),{
+   cache:"no-store"
+  });
 
-  const tick=await responses[0].json();
-  const data=await responses[1].json();
+  if(!response.ok){
+   throw new Error("Não foi possível obter otc-market.json.");
+  }
 
-  if(tick.stale||tick.marketState!=="open"||tick.mid==null||
-   !Number.isFinite(Number(tick.mid)))
-   throw new Error("Mercado fechado ou cotação desatualizada.");
+  const data=await response.json();
 
-  const bars=Array.isArray(data.bars)?data.bars:[];
-  marketCandles=bars.filter(b=>!b.isOpen&&
-   [b.open,b.high,b.low,b.close].every(v=>
-    v!=null&&Number.isFinite(Number(v))
+  if(data.symbol!=="po.EURUSD_otc"){
+   throw new Error("O ficheiro não contém EUR/USD OTC.");
+  }
+
+  if(!Array.isArray(data.candles)){
+   throw new Error("Não foram encontradas velas OTC.");
+  }
+
+  marketCandles=data.candles.filter(c=>
+   c.complete===true &&
+   ["open","high","low","close"].every(k=>
+    Number.isFinite(Number(c[k]))
    )
   );
 
-  if(marketCandles.length<60)
-   throw new Error("Menos de 60 velas fechadas.");
+  if(marketCandles.length<60){
+   throw new Error("Menos de 60 velas OTC fechadas disponíveis.");
+  }
 
-  show("connection","Ligação BiQuote: ativa");
+  show("connection","Ligação OTCFeed: dados recebidos");
   document.getElementById("connection").className="good";
-  show("price","Preço médio: "+Number(tick.mid).toFixed(5));
-  show("updated","Atualização: "+(tick.timestamp||new Date().toISOString()));
+
+  show("price","Preço: "+Number(
+   data.price??marketCandles[marketCandles.length-1].close
+  ).toFixed(5));
+
+  show("updated","Atualização do ficheiro: "+formatDate(data.updated_at));
   show("bars","Velas fechadas: "+marketCandles.length);
+  show("delay","Atraso mínimo da fonte: "+(data.delay_minutes??15)+" minutos");
+
   runAnalysis();
 
+  show("status","Dados EUR/USD OTC recebidos e analisados.");
  }catch(error){
-  show("connection","Ligação indisponível");
+  show("connection","Ligação OTC indisponível");
   document.getElementById("connection").className="bad";
   show("status",error.message);
   show("signal","AGUARDAR");
   document.getElementById("signal").className="signal wait";
   show("experimentalSignal","AGUARDAR");
   document.getElementById("experimentalSignal").className="signal wait";
+  show("reason","A análise foi suspensa.");
  }finally{
   updating=false;
   button.disabled=false;
@@ -443,17 +448,17 @@ async function updateMarket(){
 function runAnalysis(){
  if(!window.GPT6SignalEngine||
   typeof window.GPT6SignalEngine.analisar!=="function"){
-  show("status","Motor atual não carregado.");
+  show("status","Motor principal não carregado.");
   return;
  }
 
  const result=window.GPT6SignalEngine.analisar(marketCandles);
+
  show("signal",result.sinal||"AGUARDAR");
  document.getElementById("signal").className=
   "signal "+(result.sinal==="CALL"?"good":
   result.sinal==="PUT"?"bad":"wait");
 
- show("status","Análise M1 concluída.");
  show("rsi","RSI: "+(result.rsi??"—"));
  show("score","Pontuação: "+(result.pontuacao??"—"));
  show("confidence","Força: "+(result.confianca??"—")+"%");
@@ -464,7 +469,7 @@ function runAnalysis(){
  if(hour!==3){
   show("experimentalSignal","AGUARDAR");
   document.getElementById("experimentalSignal").className="signal wait";
-  show("experimentalStatus","Fora da hora experimental: "+hour+"h UTC. Regra testada às 03h UTC.");
+  show("experimentalStatus","Fora da hora experimental: "+hour+"h UTC.");
   show("experimentalScore","Pontuação: —");
   show("experimentalRsi","RSI: —");
  }else if(!window.GPT6Experimental||
