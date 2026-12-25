@@ -39,7 +39,6 @@ jobs:
           import math
           import urllib.request
           import urllib.parse
-          import urllib.error
           import datetime
 
           BASE = "https://otcfeed.com"
@@ -205,6 +204,7 @@ jobs:
                   )
 
                   signal = "AGUARDAR"
+
                   if call_confirmed:
                       signal = "CALL"
                   elif put_confirmed:
@@ -226,6 +226,7 @@ jobs:
           print("Sinal:", result["signal"])
           print("Preço:", result["price"])
           print("RSI:", result["rsi"])
+          print("Dados guardados em otc-market.json")
 
           signal = result["signal"]
           token = os.environ.get("BOT_TOKEN")
@@ -288,6 +289,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add otc-market.json telegram-state.json
+          git add otc-market.json
+          if [ -f telegram-state.json ]; then
+            git add telegram-state.json
+          fi
           git diff --cached --quiet || git commit -m "Atualizar dados EUR/USD OTC"
           git push
