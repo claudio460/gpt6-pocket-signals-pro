@@ -13,29 +13,58 @@ jobs:
         run: |
           python3 - <<'PY'
           import os, json, urllib.request, urllib.error
+
           key = os.environ.get("KEY", "").strip()
+
           if not key:
               raise SystemExit("Secret OTCHARTS_API_KEY em falta")
-          base = "https://otcharts.com"
+
           def get(path):
               req = urllib.request.Request(
-                  base + path,
-                  headers={"Authorization": "Bearer " + key}
+                  "https://otcharts.com" + path,
+                  headers={
+                      "Authorization": "Bearer " + key,
+                      "User-Agent": "GPT6-Pocket-Signals/1.0"
+                  }
               )
               try:
                   with urllib.request.urlopen(req, timeout=30) as r:
-                      return json.load(r)
+                      return json.loads(r.read().decode())
               except urllib.error.HTTPError as e:
                   print("Erro HTTP:", e.code)
+                  print(e.read().decode(errors="replace"))
                   raise SystemExit(1)
+
+          print("A verificar conta...")
           usage = get("/v1/usage")
           print("Plano:", usage.get("planName"))
           print("Pedidos:", usage.get("requests"))
-          data = get("/v1/candles?venue=otc&symbol=EURUSD_otc&tf=60&limit=5")
+
+          print("A procurar EURUSD OTC...")
+          symbols = get("/v1/symbols?venue=otc")
+          found = [
+              s for s in symbols.get("symbols", [])
+              if s.get("symbol") == "EURUSD_otc"
+          ]
+
+          if not found:
+              raise SystemExit("EURUSD_otc não aparece na lista OTC")
+
+          print("Par encontrado:", found[0])
+
+          print("A obter velas...")
+          data = get(
+              "/v1/candles?venue=otc&symbol=EURUSD_otc&tf=60&limit=5"
+          )
+
           candles = data.get("candles", [])
           print("Velas recebidas:", len(candles))
-          if candles:
-              print("Última vela:", candles[-1])
-          else:
-              raise SystemExit("Sem velas")
+
+          for candle in candles:
+              print(candle)
+
+          if not candles:
+              raise SystemExit("Não foram recebidas velas")
+
+          print("TESTE CONCLUÍDO COM SUCESSO")
           PY
