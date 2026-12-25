@@ -1,1 +1,17 @@
-[]
+[
+  {
+    "signal_key": "1798211460-AGUARDAR",
+    "data_utc": "2026-12-25T15:26:33.498289+00:00",
+    "candle_time": 1798211460,
+    "ativo": "EUR/USD OTC",
+    "motor": "Motor OTC M1",
+    "sinal": "AGUARDAR",
+    "preco": 1.07759,
+    "preco_saida": null,
+    "resultado": "ANALISE",
+    "pontuacao": 1,
+    "forca": 14.3,
+    "rsi": 47.86,
+    "velas": 60
+  }
+]
