@@ -14,7 +14,9 @@ h1{color:#38d9a9;font-size:23px}
 button{width:100%;padding:15px;border:0;border-radius:10px;background:#38d9a9;color:#07130f;font-size:16px;font-weight:bold}
 button:disabled{opacity:.6}
 .signal{text-align:center;font-size:30px;font-weight:bold;margin:18px}
-.good{color:#38d9a9}.bad{color:#ff7777}.wait{color:#ffd166}
+.good{color:#38d9a9}
+.bad{color:#ff7777}
+.wait{color:#ffd166}
 small{color:#aab5c8;line-height:1.6}
 .history-item{padding:10px 0;border-bottom:1px solid #344057;font-size:14px;line-height:1.6}
 .stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -24,8 +26,6 @@ small{color:#aab5c8;line-height:1.6}
 .daily-day{margin-top:18px;padding-top:12px;border-top:1px solid #344057}
 .pocket-button{display:block;text-align:center;padding:16px;margin:12px 0;background:#263a5b;color:white;border-radius:10px;text-decoration:none;font-weight:bold}
 </style>
-<script src="signal-engine.js?v=4"></script>
-<script src="signal-experimental.js"></script>
 </head>
 <body>
 
@@ -54,35 +54,32 @@ small{color:#aab5c8;line-height:1.6}
 </div>
 
 <div class="card">
-<h3>Motor experimental — PUT 03h UTC</h3>
-<div class="signal wait" id="experimentalSignal">AGUARDAR</div>
-<p id="experimentalStatus">Aguardando análise.</p>
-<p id="experimentalScore">Pontuação: —</p>
-<p id="experimentalRsi">RSI: —</p>
-<p><small>Regra experimental; não é uma previsão garantida.</small></p>
+<h3>Motor experimental antigo</h3>
+<div class="signal wait">DESATIVADO</div>
+<p>As estatísticas deste motor não são misturadas com o histórico OTC.</p>
 </div>
 
 <div class="card">
-<h3>Desempenho dos motores</h3>
+<h3>Desempenho do motor OTC</h3>
 <p id="statsStatus">A carregar estatísticas...</p>
 <div id="stats"></div>
-<p><small>Percentagens calculadas sobre acertos e erros avaliados. Resultados experimentais.</small></p>
+<p><small>Percentagem calculada apenas sobre acertos e erros avaliados.</small></p>
 </div>
 
 <div class="card">
-<h3>Relatório de desempenho diário</h3>
+<h3>Relatório diário OTC</h3>
 <p id="dailyStatus">A aguardar dados...</p>
 <div id="dailyReport"></div>
 </div>
 
 <div class="card">
-<h3>Resumo geral acumulado</h3>
-<p id="overallStatus">A carregar resumo geral...</p>
+<h3>Resumo geral OTC</h3>
+<p id="overallStatus">A carregar resumo...</p>
 <div id="overallSummary" class="stat-grid"></div>
 </div>
 
 <div class="card">
-<h3>Histórico permanente — recolhas automáticas</h3>
+<h3>Histórico permanente — EUR/USD OTC</h3>
 <p id="historyStatus">A carregar histórico...</p>
 <div id="history">Aguarda...</div>
 </div>
@@ -94,23 +91,18 @@ small{color:#aab5c8;line-height:1.6}
 <p><small>
 Fonte: OTCFeed — EUR/USD OTC.
 Dados gratuitos com pelo menos 15 minutos de atraso.
-A atualização do ficheiro depende também do horário do GitHub Actions.
+Atualização automática pelo GitHub Actions.
 Não executa operações. Sinais experimentais sem garantia de ganhos.
 </small></p>
 
 <script>
 const MARKET_URL="https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/otc-market.json";
-const HISTORY_URL="https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/experimental-history.json";
+const HISTORY_URL="https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/otc-history.json";
 
-let marketCandles=[];
 let updating=false;
 
 function show(id,value){
  document.getElementById(id).textContent=value;
-}
-
-function utcHour(){
- return new Date().getUTCHours();
 }
 
 function formatDate(value){
@@ -147,52 +139,41 @@ function makeStat(label,value){
 function renderStats(items){
  const box=document.getElementById("stats");
  box.innerHTML="";
- const groups={};
+
+ const d={
+  CALL:0,PUT:0,ACERTO:0,ERRO:0,
+  EMPATE:0,PENDENTE:0
+ };
 
  items.forEach(item=>{
-  const motor=item.motor||"Motor anterior";
-  if(!groups[motor]){
-   groups[motor]={CALL:0,PUT:0,AGUARDAR:0,ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0,total:0};
-  }
-  const d=groups[motor];
   const signal=String(item.sinal||"").toUpperCase();
   const result=String(item.resultado||"").toUpperCase();
-  if(["CALL","PUT","AGUARDAR"].includes(signal)){
-   d[signal]++;
-   d.total++;
-  }
+
+  if(signal==="CALL"||signal==="PUT") d[signal]++;
   if(["ACERTO","ERRO","EMPATE","PENDENTE"].includes(result)) d[result]++;
  });
 
- const names=Object.keys(groups);
- if(!names.length){
-  box.textContent="Ainda não existem sinais registados.";
-  return;
- }
+ const evaluated=d.ACERTO+d.ERRO;
+ const pct=evaluated?
+  (d.ACERTO/evaluated*100).toFixed(1)+"%":"—";
 
- names.forEach(name=>{
-  const d=groups[name];
-  const evaluated=d.ACERTO+d.ERRO;
-  const pct=evaluated?(d.ACERTO/evaluated*100).toFixed(1)+"%":"—";
-  const section=document.createElement("div");
-  section.style.marginTop="18px";
-  const heading=document.createElement("h4");
-  heading.textContent=name;
-  section.appendChild(heading);
-  const grid=document.createElement("div");
-  grid.className="stat-grid";
+ const grid=document.createElement("div");
+ grid.className="stat-grid";
 
-  [
-   ["Total de sinais",d.total],["CALL",d.CALL],["PUT",d.PUT],
-   ["AGUARDAR",d.AGUARDAR],["ACERTOS",d.ACERTO],["ERROS",d.ERRO],
-   ["EMPATES",d.EMPATE],["PENDENTES",d.PENDENTE],
-   ["Percentagem de acerto",pct]
-  ].forEach(([label,value])=>{
-   grid.appendChild(makeStat(label,value));
-  });
-  section.appendChild(grid);
-  box.appendChild(section);
+ [
+  ["Total de sinais",d.CALL+d.PUT],
+  ["CALL",d.CALL],
+  ["PUT",d.PUT],
+  ["ACERTOS",d.ACERTO],
+  ["ERROS",d.ERRO],
+  ["EMPATES",d.EMPATE],
+  ["PENDENTES",d.PENDENTE],
+  ["Percentagem de acerto",pct]
+ ].forEach(([label,value])=>{
+  grid.appendChild(makeStat(label,value));
  });
+
+ box.appendChild(grid);
 }
 
 function renderDailyReport(items){
@@ -202,174 +183,150 @@ function renderDailyReport(items){
 
  items.forEach(item=>{
   const day=getDayKey(item.data_utc);
-  const motor=item.motor||"Motor anterior";
+  if(!days[day]){
+   days[day]={CALL:0,PUT:0,ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0};
+  }
+
   const signal=String(item.sinal||"").toUpperCase();
   const result=String(item.resultado||"").toUpperCase();
 
-  if(!days[day]) days[day]={};
-  if(!days[day][motor]){
-   days[day][motor]={
-    CALL:0,PUT:0,AGUARDAR:0,
-    ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0
-   };
+  if(signal==="CALL"||signal==="PUT") days[day][signal]++;
+  if(["ACERTO","ERRO","EMPATE","PENDENTE"].includes(result)){
+   days[day][result]++;
   }
-
-  const d=days[day][motor];
-  if(["CALL","PUT","AGUARDAR"].includes(signal)) d[signal]++;
-  if(["ACERTO","ERRO","EMPATE","PENDENTE"].includes(result)) d[result]++;
  });
 
  const dates=Object.keys(days).sort().reverse();
+
  if(!dates.length){
-  box.textContent="Ainda não existem dados diários.";
+  box.textContent="Ainda não existem sinais OTC.";
   show("dailyStatus","Sem dados disponíveis.");
   return;
  }
 
- show("dailyStatus",dates.length+" dias com registos.");
+ show("dailyStatus",dates.length+" dias com sinais OTC.");
 
  dates.forEach(day=>{
+  const d=days[day];
   const section=document.createElement("div");
   section.className="daily-day";
+
   const heading=document.createElement("h4");
-  heading.textContent=day==="Data desconhecida"?day:day.split("-").reverse().join("/");
+  heading.textContent=day.split("-").reverse().join("/");
   section.appendChild(heading);
 
-  Object.keys(days[day]).forEach(motor=>{
-   const d=days[day][motor];
-   const evaluated=d.ACERTO+d.ERRO;
-   const pct=evaluated?(d.ACERTO/evaluated*100).toFixed(1)+"%":"—";
+  const info=document.createElement("p");
+  info.textContent=
+   "CALL: "+d.CALL+" | PUT: "+d.PUT+
+   " | Acertos: "+d.ACERTO+
+   " | Erros: "+d.ERRO+
+   " | Empates: "+d.EMPATE+
+   " | Pendentes: "+d.PENDENTE;
 
-   const name=document.createElement("p");
-   name.textContent=motor;
-   section.appendChild(name);
-
-   const signals=document.createElement("p");
-   signals.textContent="CALL: "+d.CALL+" | PUT: "+d.PUT+" | AGUARDAR: "+d.AGUARDAR;
-   section.appendChild(signals);
-
-   const results=document.createElement("p");
-   results.textContent=
-    "Acertos: "+d.ACERTO+
-    " | Erros: "+d.ERRO+
-    " | Empates: "+d.EMPATE+
-    " | Pendentes: "+d.PENDENTE+
-    " | Precisão: "+pct;
-   section.appendChild(results);
-  });
-
+  section.appendChild(info);
   box.appendChild(section);
  });
 }
 
-function renderOverallSummary(items){
+function renderOverall(items){
  const box=document.getElementById("overallSummary");
  box.innerHTML="";
 
- const unique=new Map();
- items.forEach((item,index)=>{
-  const timestamp=item.data_utc||"";
-  const asset=item.ativo||"EURUSD";
-  const entry=item.preco??"";
-  const exit=item.preco_saida??"";
-  const key=timestamp
-   ? [timestamp,asset,entry,exit].join("|")
-   : "sem-data-"+index;
-  if(!unique.has(key)) unique.set(key,item);
- });
+ const total=items.length;
+ const calls=items.filter(x=>x.sinal==="CALL").length;
+ const puts=items.filter(x=>x.sinal==="PUT").length;
+ const wins=items.filter(x=>x.resultado==="ACERTO").length;
+ const losses=items.filter(x=>x.resultado==="ERRO").length;
+ const draws=items.filter(x=>x.resultado==="EMPATE").length;
+ const pending=items.filter(x=>x.resultado==="PENDENTE").length;
 
- const movements=Array.from(unique.values());
- const totals={
-  sinais:0,acertos:0,erros:0,empates:0,pendentes:0,
-  call:0,put:0,aguardar:0
- };
-
- movements.forEach(item=>{
-  const signal=String(item.sinal||"").toUpperCase();
-  const result=String(item.resultado||"").toUpperCase();
-
-  if(["CALL","PUT","AGUARDAR"].includes(signal)){
-   totals.sinais++;
-   if(signal==="CALL") totals.call++;
-   if(signal==="PUT") totals.put++;
-   if(signal==="AGUARDAR") totals.aguardar++;
-  }
-
-  if(result==="ACERTO") totals.acertos++;
-  if(result==="ERRO") totals.erros++;
-  if(result==="EMPATE") totals.empates++;
-  if(result==="PENDENTE") totals.pendentes++;
- });
-
- const avaliados=totals.acertos+totals.erros;
- const precisao=avaliados?
-  (totals.acertos/avaliados*100).toFixed(1)+"%":"—";
-
- show("overallStatus",movements.length+" movimentos únicos analisados.");
+ const evaluated=wins+losses;
+ const accuracy=evaluated?
+  (wins/evaluated*100).toFixed(1)+"%":"—";
 
  [
-  ["Total de movimentos",totals.sinais],
-  ["CALL",totals.call],["PUT",totals.put],
-  ["AGUARDAR",totals.aguardar],["ACERTOS",totals.acertos],
-  ["ERROS",totals.erros],["EMPATES",totals.empates],
-  ["PENDENTES",totals.pendentes],["Precisão geral",precisao]
+  ["Total de sinais",total],
+  ["CALL",calls],
+  ["PUT",puts],
+  ["ACERTOS",wins],
+  ["ERROS",losses],
+  ["EMPATES",draws],
+  ["PENDENTES",pending],
+  ["Precisão geral",accuracy]
  ].forEach(([label,value])=>{
   box.appendChild(makeStat(label,value));
  });
+
+ show("overallStatus",total+" sinais exclusivos OTC.");
 }
 
 async function loadPermanentHistory(){
  const box=document.getElementById("history");
- try{
-  const response=await fetch(HISTORY_URL+"?t="+Date.now(),{cache:"no-store"});
-  if(!response.ok) throw new Error("Histórico indisponível.");
-  const items=await response.json();
-  if(!Array.isArray(items)) throw new Error("Formato de histórico inválido.");
 
-  show("historyStatus",items.length+" registos guardados no GitHub.");
-  show("statsStatus","Estatísticas atualizadas com o histórico.");
+ try{
+  const response=await fetch(HISTORY_URL+"?t="+Date.now(),{
+   cache:"no-store"
+  });
+
+  if(!response.ok) throw new Error("Histórico OTC indisponível.");
+
+  const items=await response.json();
+
+  if(!Array.isArray(items)){
+   throw new Error("Formato de histórico inválido.");
+  }
+
+  show("historyStatus",items.length+" registos OTC guardados.");
+  show("statsStatus","Estatísticas exclusivas EUR/USD OTC.");
+
   renderStats(items);
   renderDailyReport(items);
-  renderOverallSummary(items);
+  renderOverall(items);
 
   if(!items.length){
-   box.textContent="Ainda não existem recolhas.";
+   box.textContent="Ainda não existem sinais CALL ou PUT registados.";
    return;
   }
 
   box.innerHTML="";
-  items.slice().reverse().slice(0,20).forEach(item=>{
+
+  items.slice().reverse().slice(0,30).forEach(item=>{
    const div=document.createElement("div");
    div.className="history-item";
+
    const date=document.createElement("strong");
    date.textContent=formatDate(item.data_utc);
    div.appendChild(date);
 
    const motor=document.createElement("div");
-   motor.textContent="Motor: "+(item.motor||"Motor anterior");
+   motor.textContent="Motor: "+(item.motor||"Motor OTC M1");
    div.appendChild(motor);
 
    const details=document.createElement("div");
-   details.textContent="Sinal: "+(item.sinal||"—")+
+   details.textContent=
+    "Sinal: "+(item.sinal||"—")+
     " | Entrada: "+(item.preco??"—")+
     " | Saída: "+(item.preco_saida??"—");
    div.appendChild(details);
 
    const outcome=document.createElement("div");
-   outcome.textContent="Resultado: "+(item.resultado||"Ainda não avaliado");
-   outcome.className=item.resultado==="ACERTO"?"good":
+   outcome.textContent="Resultado: "+(item.resultado||"PENDENTE");
+   outcome.className=
+    item.resultado==="ACERTO"?"good":
     item.resultado==="ERRO"?"bad":"wait";
    div.appendChild(outcome);
 
    const extra=document.createElement("small");
-   extra.textContent="Pontuação: "+(item.pontuacao??"—")+
-    " | RSI: "+(item.rsi??"—")+
+   extra.textContent=
+    "RSI: "+(item.rsi??"—")+
     " | Velas: "+(item.velas??"—");
    div.appendChild(extra);
+
    box.appendChild(div);
   });
+
  }catch(error){
-  show("historyStatus","Não foi possível carregar o histórico.");
+  show("historyStatus","Não foi possível carregar o histórico OTC.");
   show("statsStatus","Estatísticas indisponíveis.");
   show("dailyStatus","Relatório diário indisponível.");
   show("overallStatus","Resumo geral indisponível.");
@@ -404,14 +361,14 @@ async function updateMarket(){
    throw new Error("Não foram encontradas velas OTC.");
   }
 
-  marketCandles=data.candles.filter(c=>
+  const candles=data.candles.filter(c=>
    c.complete===true &&
    ["open","high","low","close"].every(k=>
     Number.isFinite(Number(c[k]))
    )
   );
 
-  if(marketCandles.length<60){
+  if(candles.length<60){
    throw new Error("Menos de 60 velas OTC fechadas disponíveis.");
   }
 
@@ -419,25 +376,22 @@ async function updateMarket(){
   document.getElementById("connection").className="good";
 
   show("price","Preço: "+Number(
-   data.price??marketCandles[marketCandles.length-1].close
+   data.price??candles[candles.length-1].close
   ).toFixed(5));
 
-  show("updated","Atualização do ficheiro: "+formatDate(data.updated_at));
-  show("bars","Velas fechadas: "+marketCandles.length);
+  show("updated","Atualização: "+formatDate(data.updated_at));
+  show("bars","Velas fechadas: "+candles.length);
   show("delay","Atraso mínimo da fonte: "+(data.delay_minutes??15)+" minutos");
 
-  runAnalysis();
+  runAnalysis(data);
 
-  show("status","Dados EUR/USD OTC recebidos e analisados.");
  }catch(error){
   show("connection","Ligação OTC indisponível");
   document.getElementById("connection").className="bad";
   show("status",error.message);
   show("signal","AGUARDAR");
   document.getElementById("signal").className="signal wait";
-  show("experimentalSignal","AGUARDAR");
-  document.getElementById("experimentalSignal").className="signal wait";
-  show("reason","A análise foi suspensa.");
+  show("reason","Análise suspensa.");
  }finally{
   updating=false;
   button.disabled=false;
@@ -445,49 +399,28 @@ async function updateMarket(){
  }
 }
 
-function runAnalysis(){
- if(!window.GPT6SignalEngine||
-  typeof window.GPT6SignalEngine.analisar!=="function"){
-  show("status","Motor principal não carregado.");
-  return;
- }
+function runAnalysis(data){
+ const signal=String(data.signal||"AGUARDAR").toUpperCase();
 
- const result=window.GPT6SignalEngine.analisar(marketCandles);
-
- show("signal",result.sinal||"AGUARDAR");
+ show("signal",signal);
  document.getElementById("signal").className=
-  "signal "+(result.sinal==="CALL"?"good":
-  result.sinal==="PUT"?"bad":"wait");
+  "signal "+(signal==="CALL"?"good":
+  signal==="PUT"?"bad":"wait");
 
- show("rsi","RSI: "+(result.rsi??"—"));
- show("score","Pontuação: "+(result.pontuacao??"—"));
- show("confidence","Força: "+(result.confianca??"—")+"%");
- show("reason",result.motivo||"Sem explicação.");
+ show("status","Sinal oficial do GitHub Actions.");
+ show("rsi","RSI: "+(data.rsi??"—"));
+ show("score","Pontuação: — (calculada no workflow)");
+ show("confidence","Força: —");
+ show("reason",data.reason||"Sem explicação.");
 
- const hour=utcHour();
-
- if(hour!==3){
-  show("experimentalSignal","AGUARDAR");
-  document.getElementById("experimentalSignal").className="signal wait";
-  show("experimentalStatus","Fora da hora experimental: "+hour+"h UTC.");
-  show("experimentalScore","Pontuação: —");
-  show("experimentalRsi","RSI: —");
- }else if(!window.GPT6Experimental||
-  typeof window.GPT6Experimental.analisar!=="function"){
-  show("experimentalStatus","Motor experimental não carregado.");
- }else{
-  const exp=window.GPT6Experimental.analisar(marketCandles,hour);
-  show("experimentalSignal",exp.sinal||"AGUARDAR");
-  document.getElementById("experimentalSignal").className=
-   "signal "+(exp.sinal==="PUT"?"bad":"wait");
-  show("experimentalStatus","Análise experimental às 03h UTC.");
-  show("experimentalScore","Pontuação: "+(exp.pontuacao??"—"));
-  show("experimentalRsi","RSI: "+(exp.rsi??"—"));
- }
+ show("experimentalSignal","DESATIVADO");
+ document.getElementById("experimentalSignal").className="signal wait";
+ show("experimentalStatus","Motor antigo desativado no painel OTC.");
 }
 
 loadPermanentHistory();
 updateMarket();
+
 setInterval(updateMarket,60000);
 setInterval(loadPermanentHistory,300000);
 </script>
