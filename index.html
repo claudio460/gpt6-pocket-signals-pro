@@ -5,272 +5,171 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GPT-6 Pocket Signals PRO — OTC</title>
-
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;padding:16px;background:#090e19;color:#fff;
- font-family:Arial,sans-serif
-}
+body{margin:0;padding:16px;background:#090e19;color:#fff;font-family:Arial,sans-serif}
 header{text-align:center;padding:12px}
 h1{color:#38d9a9;font-size:23px}
-.card{
- background:#151e30;padding:17px;border-radius:14px;
- margin:14px 0
-}
-button{
- width:100%;padding:15px;border:0;border-radius:10px;
- background:#38d9a9;color:#07130f;font-size:16px;
- font-weight:bold
-}
+.card{background:#151e30;padding:17px;border-radius:14px;margin:14px 0}
+button{width:100%;padding:15px;border:0;border-radius:10px;background:#38d9a9;color:#07130f;font-size:16px;font-weight:bold}
 button:disabled{opacity:.6}
-.signal{
- text-align:center;font-size:30px;font-weight:bold;
- margin:18px 0
-}
-.good{color:#38d9a9}
-.bad{color:#ff7777}
-.wait{color:#ffd166}
+.signal{text-align:center;font-size:30px;font-weight:bold;margin:18px 0}
+.good{color:#38d9a9}.bad{color:#ff7777}.wait{color:#ffd166}
 small{color:#aab5c8;line-height:1.6}
-.history-item{
- padding:10px 0;border-bottom:1px solid #344057;
- font-size:14px;line-height:1.6
-}
-.stat-grid{
- display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
- gap:10px
-}
-.stat{
- background:#202c42;border-radius:10px;padding:12px
-}
-.stat strong{
- display:block;font-size:24px;margin-top:6px
-}
+.history-item{padding:12px 0;border-bottom:1px solid #344057;font-size:14px;line-height:1.7}
+.stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:#202c42;border-radius:10px;padding:12px}
+.stat strong{display:block;font-size:23px;margin-top:6px}
 .stat-title{color:#aab5c8;font-size:13px}
-.daily-day{
- margin-top:18px;padding-top:12px;
- border-top:1px solid #344057
-}
-.pocket-button{
- display:block;text-align:center;padding:16px;margin:12px 0;
- background:#263a5b;color:white;border-radius:10px;
- text-decoration:none;font-weight:bold
-}
+.daily-day{margin-top:18px;padding-top:12px;border-top:1px solid #344057}
+.pocket-button{display:block;text-align:center;padding:16px;margin:12px 0;background:#263a5b;color:white;border-radius:10px;text-decoration:none;font-weight:bold}
 </style>
 </head>
-
 <body>
 
 <header>
- <h1>GPT-6 POCKET SIGNALS PRO</h1>
- <p>EUR/USD OTC — M1</p>
+<h1>GPT-6 POCKET SIGNALS PRO</h1>
+<p>EUR/USD OTC — M1</p>
 </header>
 
 <div class="card">
- <h3>Ligação ao mercado</h3>
- <p id="connection">A verificar ligação...</p>
- <p id="price">Preço: —</p>
- <p id="updated">Atualização: —</p>
- <p id="bars">Velas fechadas: —</p>
- <p id="delay">Atraso dos dados: pelo menos 15 minutos</p>
+<h3>Ligação ao mercado</h3>
+<p id="connection">A verificar ligação...</p>
+<p id="price">Preço: —</p>
+<p id="updated">Atualização: —</p>
+<p id="bars">Velas fechadas: —</p>
+<p id="delay">Atraso dos dados: pelo menos 15 minutos</p>
 </div>
 
 <div class="card">
- <h3>Motor principal — OTC</h3>
- <div class="signal wait" id="signal">AGUARDAR</div>
- <p id="status">A obter dados...</p>
- <p id="rsi">RSI: —</p>
- <p id="score">Pontuação: —</p>
- <p id="confidence">Força: —</p>
- <p id="reason">Aguardando análise.</p>
+<h3>Motor principal — OTC</h3>
+<div class="signal wait" id="signal">AGUARDAR</div>
+<p id="status">A obter dados...</p>
+<p id="rsi">RSI: —</p>
+<p id="score">Pontuação: —</p>
+<p id="confidence">Força: —</p>
+<p id="reason">Aguardando análise.</p>
 </div>
 
 <div class="card">
- <h3>Desempenho do motor OTC</h3>
- <p id="statsStatus">A carregar estatísticas...</p>
- <div id="stats"></div>
- <p><small>
- A percentagem é calculada apenas sobre acertos e erros avaliados.
- Resultados anteriores não garantem resultados futuros.
- </small></p>
+<h3>Desempenho do motor OTC</h3>
+<p id="statsStatus">A carregar estatísticas...</p>
+<div id="stats"></div>
+<p><small>As análises AGUARDAR não contam como operações. A precisão considera apenas acertos e erros avaliados. Resultados anteriores não garantem resultados futuros.</small></p>
 </div>
 
 <div class="card">
- <h3>Relatório diário OTC</h3>
- <p id="dailyStatus">A aguardar dados...</p>
- <div id="dailyReport"></div>
+<h3>Relatório diário OTC</h3>
+<p id="dailyStatus">A aguardar dados...</p>
+<div id="dailyReport"></div>
 </div>
 
 <div class="card">
- <h3>Resumo geral OTC</h3>
- <p id="overallStatus">A carregar resumo...</p>
- <div id="overallSummary" class="stat-grid"></div>
+<h3>Resumo geral OTC</h3>
+<p id="overallStatus">A carregar resumo...</p>
+<div id="overallSummary" class="stat-grid"></div>
 </div>
 
 <div class="card">
- <h3>Histórico permanente — EUR/USD OTC</h3>
- <p id="historyStatus">A carregar histórico...</p>
- <div id="history">Aguarda...</div>
+<h3>Histórico permanente — EUR/USD OTC</h3>
+<p id="historyStatus">A carregar histórico...</p>
+<div id="history">Aguarda...</div>
 </div>
 
-<button id="refresh" onclick="updateMarket()">
- ATUALIZAR E ANALISAR
-</button>
+<button id="refresh" onclick="updateMarket()">ATUALIZAR E ANALISAR</button>
 
-<a class="pocket-button"
- href="https://pocketoption.com/"
- target="_blank"
- rel="noopener noreferrer">
- ABRIR POCKET OPTION
-</a>
+<a class="pocket-button" href="https://pocketoption.com/" target="_blank" rel="noopener noreferrer">ABRIR POCKET OPTION</a>
 
-<p><small>
- Fonte: OTCFeed — EUR/USD OTC.
- Dados gratuitos com pelo menos 15 minutos de atraso.
- A atualização depende também do GitHub Actions.
- Não executa operações. Sinais experimentais sem garantia de ganhos.
-</small></p>
+<p><small>Fonte: OTCFeed — EUR/USD OTC. Dados gratuitos com pelo menos 15 minutos de atraso. A atualização depende também do GitHub Actions. Não executa operações. Sinais experimentais sem garantia de ganhos.</small></p>
 
 <script>
 "use strict";
 
-const MARKET_URL =
- "https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/otc-market.json";
-
-const HISTORY_URL =
- "https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/otc-history.json";
-
-let updating = false;
+const MARKET_URL="https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/otc-market.json";
+const HISTORY_URL="https://raw.githubusercontent.com/claudio460/gpt6-pocket-signals-pro/main/otc-history.json";
+let updating=false;
 
 function show(id,value){
- const element=document.getElementById(id);
- if(element) element.textContent=value;
+ const el=document.getElementById(id);
+ if(el) el.textContent=value;
 }
 
 function formatDate(value){
- if(!value) return "Data desconhecida";
-
- const date=new Date(value);
-
- if(Number.isNaN(date.getTime())){
-  return String(value);
- }
-
- return date.toLocaleString("pt-PT",{
-  timeZone:"Europe/Bucharest"
- });
+ if(!value)return "Data desconhecida";
+ const d=new Date(value);
+ if(Number.isNaN(d.getTime()))return String(value);
+ return d.toLocaleString("pt-PT",{timeZone:"Europe/Bucharest"});
 }
 
 function getDayKey(value){
- const date=new Date(value);
-
- if(Number.isNaN(date.getTime())){
-  return "Data desconhecida";
- }
-
- const parts=new Intl.DateTimeFormat("en-CA",{
-  timeZone:"Europe/Bucharest",
-  year:"numeric",
-  month:"2-digit",
-  day:"2-digit"
- }).formatToParts(date);
-
- const result={};
-
- parts.forEach(part=>{
-  result[part.type]=part.value;
- });
-
- return result.year+"-"+result.month+"-"+result.day;
+ const d=new Date(value);
+ if(Number.isNaN(d.getTime()))return "Data desconhecida";
+ const p=new Intl.DateTimeFormat("en-CA",{
+  timeZone:"Europe/Bucharest",year:"numeric",month:"2-digit",day:"2-digit"
+ }).formatToParts(d);
+ const o={};
+ p.forEach(x=>o[x.type]=x.value);
+ return o.year+"-"+o.month+"-"+o.day;
 }
 
 function normalizeResult(value){
- const result=String(value||"").trim().toUpperCase();
-
- if(result==="ACERTO") return "ACERTO";
- if(result==="ERRO") return "ERRO";
- if(result==="EMPATE") return "EMPATE";
-
- if(
-  result==="PENDENTE" ||
-  result==="AINDA NÃO AVALIADO" ||
-  result==="AINDA NAO AVALIADO" ||
-  result===""
- ){
-  return "PENDENTE";
- }
-
+ const r=String(value||"").trim().toUpperCase();
+ if(["ACERTO","ERRO","EMPATE","PENDENTE","ANALISE"].includes(r))return r;
  return "PENDENTE";
 }
 
 function makeStat(label,value){
  const cell=document.createElement("div");
  cell.className="stat";
-
  const title=document.createElement("span");
  title.className="stat-title";
  title.textContent=label;
-
  const number=document.createElement("strong");
  number.textContent=value;
-
  cell.appendChild(title);
  cell.appendChild(number);
-
  return cell;
 }
 
 function getCounters(items){
- const counters={
-  CALL:0,
-  PUT:0,
-  ACERTO:0,
-  ERRO:0,
-  EMPATE:0,
-  PENDENTE:0
- };
-
+ const c={ANALISES:items.length,CALL:0,PUT:0,ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0};
  items.forEach(item=>{
-  const signal=String(item.sinal||"").toUpperCase();
-  const result=normalizeResult(item.resultado);
-
-  if(signal==="CALL" || signal==="PUT"){
-   counters[signal]++;
+  const s=String(item.sinal||"").toUpperCase();
+  const r=normalizeResult(item.resultado);
+  if(s==="CALL")c.CALL++;
+  if(s==="PUT")c.PUT++;
+  if(s==="CALL"||s==="PUT"){
+   if(r==="ACERTO")c.ACERTO++;
+   if(r==="ERRO")c.ERRO++;
+   if(r==="EMPATE")c.EMPATE++;
+   if(r==="PENDENTE")c.PENDENTE++;
   }
-
-  counters[result]++;
  });
+ return c;
+}
 
- return counters;
+function accuracy(c){
+ const evaluated=c.ACERTO+c.ERRO;
+ return evaluated?(c.ACERTO/evaluated*100).toFixed(1)+"%":"—";
 }
 
 function renderStats(items){
  const box=document.getElementById("stats");
  box.innerHTML="";
-
- const d=getCounters(items);
- const total=d.CALL+d.PUT;
- const evaluated=d.ACERTO+d.ERRO;
-
- const percentage=evaluated
-  ? (d.ACERTO/evaluated*100).toFixed(1)+"%"
-  : "—";
-
+ const c=getCounters(items);
  const grid=document.createElement("div");
  grid.className="stat-grid";
 
  [
-  ["Total de sinais",total],
-  ["CALL",d.CALL],
-  ["PUT",d.PUT],
-  ["ACERTOS",d.ACERTO],
-  ["ERROS",d.ERRO],
-  ["EMPATES",d.EMPATE],
-  ["PENDENTES",d.PENDENTE],
-  ["Precisão",percentage]
- ].forEach(([label,value])=>{
-  grid.appendChild(makeStat(label,value));
- });
+  ["Total de análises",c.ANALISES],
+  ["CALL",c.CALL],
+  ["PUT",c.PUT],
+  ["ACERTOS",c.ACERTO],
+  ["ERROS",c.ERRO],
+  ["EMPATES",c.EMPATE],
+  ["PENDENTES",c.PENDENTE],
+  ["Precisão",accuracy(c)]
+ ].forEach(([l,v])=>grid.appendChild(makeStat(l,v)));
 
  box.appendChild(grid);
 }
@@ -278,57 +177,51 @@ function renderStats(items){
 function renderDailyReport(items){
  const box=document.getElementById("dailyReport");
  box.innerHTML="";
-
  const days={};
 
  items.forEach(item=>{
   const day=getDayKey(item.data_utc);
-
   if(!days[day]){
-   days[day]={
-    CALL:0,PUT:0,ACERTO:0,
-    ERRO:0,EMPATE:0,PENDENTE:0
-   };
+   days[day]={ANALISES:0,CALL:0,PUT:0,ACERTO:0,ERRO:0,EMPATE:0,PENDENTE:0};
   }
-
-  const signal=String(item.sinal||"").toUpperCase();
-  const result=normalizeResult(item.resultado);
-
-  if(signal==="CALL" || signal==="PUT"){
-   days[day][signal]++;
+  const d=days[day];
+  d.ANALISES++;
+  const s=String(item.sinal||"").toUpperCase();
+  const r=normalizeResult(item.resultado);
+  if(s==="CALL")d.CALL++;
+  if(s==="PUT")d.PUT++;
+  if(s==="CALL"||s==="PUT"){
+   if(r==="ACERTO")d.ACERTO++;
+   if(r==="ERRO")d.ERRO++;
+   if(r==="EMPATE")d.EMPATE++;
+   if(r==="PENDENTE")d.PENDENTE++;
   }
-
-  days[day][result]++;
  });
 
  const dates=Object.keys(days).sort().reverse();
-
- if(dates.length===0){
-  box.textContent="Ainda não existem sinais OTC.";
+ if(!dates.length){
+  box.textContent="Ainda não existem análises OTC.";
   show("dailyStatus","Sem dados disponíveis.");
   return;
  }
 
- show("dailyStatus",dates.length+" dias com sinais OTC.");
+ show("dailyStatus",dates.length+" dias com análises OTC.");
 
  dates.forEach(day=>{
   const d=days[day];
-
   const section=document.createElement("div");
   section.className="daily-day";
-
   const heading=document.createElement("h4");
   heading.textContent=day.split("-").reverse().join("/");
-
   const info=document.createElement("p");
   info.textContent=
-   "CALL: "+d.CALL+
+   "Análises: "+d.ANALISES+
+   " | CALL: "+d.CALL+
    " | PUT: "+d.PUT+
    " | Acertos: "+d.ACERTO+
    " | Erros: "+d.ERRO+
    " | Empates: "+d.EMPATE+
    " | Pendentes: "+d.PENDENTE;
-
   section.appendChild(heading);
   section.appendChild(info);
   box.appendChild(section);
@@ -338,73 +231,41 @@ function renderDailyReport(items){
 function renderOverall(items){
  const box=document.getElementById("overallSummary");
  box.innerHTML="";
-
- const d=getCounters(items);
- const total=d.CALL+d.PUT;
- const evaluated=d.ACERTO+d.ERRO;
-
- const accuracy=evaluated
-  ? (d.ACERTO/evaluated*100).toFixed(1)+"%"
-  : "—";
-
+ const c=getCounters(items);
  [
-  ["Total de sinais",total],
-  ["CALL",d.CALL],
-  ["PUT",d.PUT],
-  ["ACERTOS",d.ACERTO],
-  ["ERROS",d.ERRO],
-  ["EMPATES",d.EMPATE],
-  ["PENDENTES",d.PENDENTE],
-  ["Precisão geral",accuracy]
- ].forEach(([label,value])=>{
-  box.appendChild(makeStat(label,value));
- });
-
- show("overallStatus",total+" sinais exclusivos OTC.");
+  ["Total de análises",c.ANALISES],
+  ["CALL",c.CALL],
+  ["PUT",c.PUT],
+  ["ACERTOS",c.ACERTO],
+  ["ERROS",c.ERRO],
+  ["EMPATES",c.EMPATE],
+  ["PENDENTES",c.PENDENTE],
+  ["Precisão geral",accuracy(c)]
+ ].forEach(([l,v])=>box.appendChild(makeStat(l,v)));
+ show("overallStatus",c.ANALISES+" análises registadas.");
 }
 
 async function loadPermanentHistory(){
  const box=document.getElementById("history");
-
  try{
-  const response=await fetch(
-   HISTORY_URL+"?t="+Date.now(),
-   {cache:"no-store"}
-  );
-
-  if(!response.ok){
-   throw new Error("Histórico OTC indisponível.");
-  }
-
+  const response=await fetch(HISTORY_URL+"?t="+Date.now(),{cache:"no-store"});
+  if(!response.ok)throw new Error("Histórico OTC indisponível.");
   const items=await response.json();
+  if(!Array.isArray(items))throw new Error("Formato de histórico inválido.");
 
-  if(!Array.isArray(items)){
-   throw new Error("Formato de histórico inválido.");
-  }
-
-  show(
-   "historyStatus",
-   items.length+" registos OTC guardados."
-  );
-
-  show(
-   "statsStatus",
-   "Estatísticas exclusivas EUR/USD OTC."
-  );
-
+  show("historyStatus",items.length+" registos OTC guardados.");
+  show("statsStatus","Estatísticas exclusivas EUR/USD OTC.");
   renderStats(items);
   renderDailyReport(items);
   renderOverall(items);
 
-  if(items.length===0){
-   box.textContent=
-    "Ainda não existem sinais CALL ou PUT registados.";
+  if(!items.length){
+   box.textContent="Ainda não existem análises guardadas.";
    return;
   }
 
   box.innerHTML="";
-
-  items.slice().reverse().slice(0,30).forEach(item=>{
+  items.slice().reverse().slice(0,50).forEach(item=>{
    const div=document.createElement("div");
    div.className="history-item";
 
@@ -413,179 +274,98 @@ async function loadPermanentHistory(){
    div.appendChild(date);
 
    const motor=document.createElement("div");
-   motor.textContent=
-    "Motor: "+(item.motor||"Motor OTC M1");
+   motor.textContent="Motor: "+(item.motor||"Motor OTC M1");
    div.appendChild(motor);
+
+   const signal=document.createElement("div");
+   signal.textContent="Análise: "+(item.sinal||"—");
+   signal.className=
+    item.sinal==="CALL"?"good":
+    item.sinal==="PUT"?"bad":"wait";
+   div.appendChild(signal);
 
    const details=document.createElement("div");
    details.textContent=
-    "Sinal: "+(item.sinal||"—")+
-    " | Entrada: "+(item.preco??"—")+
+    "Entrada: "+(item.preco??"—")+
     " | Saída: "+(item.preco_saida??"—");
    div.appendChild(details);
 
    const result=normalizeResult(item.resultado);
-
    const outcome=document.createElement("div");
    outcome.textContent="Resultado: "+result;
-
    outcome.className=
     result==="ACERTO"?"good":
     result==="ERRO"?"bad":"wait";
-
    div.appendChild(outcome);
 
    const extra=document.createElement("small");
    extra.textContent=
-    "RSI: "+(item.rsi??"—")+
+    "Pontuação: "+(item.pontuacao??"—")+
+    " | Força: "+(item.forca??"—")+"%"+
+    " | RSI: "+(item.rsi??"—")+
     " | Velas: "+(item.velas??"—");
-
    div.appendChild(extra);
    box.appendChild(div);
   });
-
  }catch(error){
-  show(
-   "historyStatus",
-   "Não foi possível carregar o histórico OTC."
-  );
-
+  show("historyStatus","Não foi possível carregar o histórico OTC.");
   show("statsStatus","Estatísticas indisponíveis.");
   show("dailyStatus","Relatório diário indisponível.");
   show("overallStatus","Resumo geral indisponível.");
-
   box.textContent=error.message;
  }
 }
 
 function runAnalysis(data){
  const signal=String(data.signal||"AGUARDAR").toUpperCase();
-
  show("signal",signal);
-
- const signalElement=document.getElementById("signal");
-
- signalElement.className=
-  "signal "+
-  (signal==="CALL"?"good":
-   signal==="PUT"?"bad":"wait");
-
+ const el=document.getElementById("signal");
+ el.className="signal "+(signal==="CALL"?"good":signal==="PUT"?"bad":"wait");
  show("status","Sinal oficial calculado pelo GitHub Actions.");
-
  show("rsi","RSI: "+(data.rsi??"—"));
-
- show(
-  "score",
-  "Pontuação: "+(data.score??"—")
- );
-
- show(
-  "confidence",
-  "Força: "+(
-   data.confidence ??
-   data.forca ??
-   "—"
-  )
- );
-
- show(
-  "reason",
-  data.reason||"Sem explicação adicional."
- );
+ show("score","Pontuação: "+(data.score??"—"));
+ show("confidence","Força: "+(data.confidence??data.forca??"—"));
+ show("reason",data.reason||"Sem explicação adicional.");
 }
 
 async function updateMarket(){
- if(updating) return;
-
+ if(updating)return;
  updating=true;
-
  const button=document.getElementById("refresh");
-
  button.disabled=true;
  button.textContent="A ATUALIZAR...";
 
  try{
-  const response=await fetch(
-   MARKET_URL+"?t="+Date.now(),
-   {cache:"no-store"}
-  );
-
-  if(!response.ok){
-   throw new Error(
-    "Não foi possível obter otc-market.json."
-   );
-  }
-
+  const response=await fetch(MARKET_URL+"?t="+Date.now(),{cache:"no-store"});
+  if(!response.ok)throw new Error("Não foi possível obter otc-market.json.");
   const data=await response.json();
 
-  if(data.symbol!=="po.EURUSD_otc"){
-   throw new Error(
-    "O ficheiro não contém EUR/USD OTC."
-   );
-  }
-
-  if(!Array.isArray(data.candles)){
-   throw new Error(
-    "Não foram encontradas velas OTC."
-   );
-  }
+  if(data.symbol!=="po.EURUSD_otc")throw new Error("O ficheiro não contém EUR/USD OTC.");
+  if(!Array.isArray(data.candles))throw new Error("Não foram encontradas velas OTC.");
 
   const candles=data.candles.filter(c=>
-   c.complete===true &&
-   ["open","high","low","close"].every(key=>
-    Number.isFinite(Number(c[key]))
-   )
+   c.complete===true&&
+   ["open","high","low","close"].every(k=>Number.isFinite(Number(c[k])))
   );
 
-  if(candles.length<60){
-   throw new Error(
-    "Menos de 60 velas OTC fechadas disponíveis."
-   );
-  }
+  if(candles.length<60)throw new Error("Menos de 60 velas OTC fechadas disponíveis.");
 
-  show(
-   "connection",
-   "Ligação OTCFeed: dados recebidos"
-  );
-
+  show("connection","Ligação OTCFeed: dados recebidos");
   document.getElementById("connection").className="good";
 
   const price=data.price??candles[candles.length-1].close;
-
-  show(
-   "price",
-   "Preço: "+Number(price).toFixed(5)
-  );
-
-  show(
-   "updated",
-   "Atualização: "+formatDate(data.updated_at)
-  );
-
-  show(
-   "bars",
-   "Velas fechadas: "+candles.length
-  );
-
-  show(
-   "delay",
-   "Atraso mínimo da fonte: "+
-   (data.delay_minutes??15)+" minutos"
-  );
-
+  show("price","Preço: "+Number(price).toFixed(5));
+  show("updated","Atualização: "+formatDate(data.updated_at));
+  show("bars","Velas fechadas: "+candles.length);
+  show("delay","Atraso mínimo da fonte: "+(data.delay_minutes??15)+" minutos");
   runAnalysis(data);
 
  }catch(error){
   show("connection","Ligação OTC indisponível");
-
   document.getElementById("connection").className="bad";
-
   show("status",error.message);
   show("signal","AGUARDAR");
-
-  document.getElementById("signal").className=
-   "signal wait";
-
+  document.getElementById("signal").className="signal wait";
   show("reason","Análise suspensa.");
  }finally{
   updating=false;
@@ -594,14 +374,10 @@ async function updateMarket(){
  }
 }
 
-// Arranque do painel
 loadPermanentHistory();
 updateMarket();
-
-// Atualização automática
 setInterval(updateMarket,60000);
 setInterval(loadPermanentHistory,300000);
-
 </script>
 </body>
 </html>
