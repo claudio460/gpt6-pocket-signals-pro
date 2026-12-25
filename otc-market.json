@@ -5,30 +5,14 @@
   "source": "OTCFeed",
   "delay_minutes": 15,
   "warning": "Dados atrasados pelo menos 15 minutos. Não utilizar como sinal em tempo real.",
-  "updated_at": "2026-12-25T15:39:26.511127+00:00",
+  "updated_at": "2026-12-25T15:41:37.562796+00:00",
   "signal": "AGUARDAR",
-  "reason": "Tendencia: sem alinhamento | RSI: 64.59 | ATR: 0.0003464 | Forca vela: 0.55 ATR | Volatilidade: normal | Pontuacao CALL: 7/10 | Pontuacao PUT: 0/10 | Confirmacao: insuficiente",
-  "price": 1.07809,
-  "rsi": 64.59,
-  "score": 7,
-  "confidence": 70.0,
+  "reason": "Tendencia: alta | RSI: 75.85 | ATR: 0.0003871 | Forca vela: 1.11 ATR | Volatilidade: normal | Pontuacao CALL: 8/10 | Pontuacao PUT: 0/10 | Confirmacao: insuficiente",
+  "price": 1.07886,
+  "rsi": 75.85,
+  "score": 8,
+  "confidence": 80.0,
   "candles": [
-    {
-      "time": 1798208700,
-      "open": 1.07747,
-      "high": 1.07758,
-      "low": 1.07729,
-      "close": 1.0774,
-      "complete": true
-    },
-    {
-      "time": 1798208760,
-      "open": 1.0774,
-      "high": 1.07763,
-      "low": 1.07738,
-      "close": 1.07746,
-      "complete": true
-    },
     {
       "time": 1798208820,
       "open": 1.07746,
@@ -492,16 +476,32 @@
       "low": 1.07781,
       "close": 1.07809,
       "complete": true
+    },
+    {
+      "time": 1798212300,
+      "open": 1.07811,
+      "high": 1.07847,
+      "low": 1.07802,
+      "close": 1.07846,
+      "complete": true
+    },
+    {
+      "time": 1798212360,
+      "open": 1.07843,
+      "high": 1.07892,
+      "low": 1.07839,
+      "close": 1.07886,
+      "complete": true
     }
   ],
-  "call_score": 7,
+  "call_score": 8,
   "put_score": 0,
-  "ema9": 1.0777846169903724,
-  "ema21": 1.0776918204038943,
-  "ema50": 1.0777116024385176,
-  "atr": 0.00034642857142860465,
-  "body_ratio": 0.548,
-  "close_position": 0.667,
-  "volatility_ratio": 0.819,
-  "last_candle_time": 1798212240
+  "ema9": 1.0781076783103059,
+  "ema21": 1.0778613551810152,
+  "ema50": 1.0777809946802455,
+  "atr": 0.0003871428571429033,
+  "body_ratio": 1.111,
+  "close_position": 0.887,
+  "volatility_ratio": 0.954,
+  "last_candle_time": 1798212360
 }
