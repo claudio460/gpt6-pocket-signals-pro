@@ -44,7 +44,13 @@ jobs:
           BASE = "https://otcfeed.com"
           SYMBOL = "po.EURUSD_otc"
 
+          # CONFIGURAÇÃO DO MOTOR
+          MIN_CANDLES = 60
+          HISTORY_LIMIT = 500
+          MIN_SCORE = 8
+
           key = os.environ.get("OTCFEED_API_KEY")
+
           if not key:
               raise RuntimeError("Falta OTCFEED_API_KEY.")
 
@@ -69,38 +75,76 @@ jobs:
           for attempt in range(1, 4):
               try:
                   print(f"Tentativa OTCFeed {attempt}/3")
-                  with urllib.request.urlopen(request, timeout=60) as response:
-                      data = json.loads(response.read().decode("utf-8"))
+
+                  with urllib.request.urlopen(
+                      request, timeout=60
+                  ) as response:
+                      data = json.loads(
+                          response.read().decode("utf-8")
+                      )
+
                   print("Ligação OTCFeed concluída.")
                   break
+
               except Exception as error:
                   last_error = error
                   print("Falha:", error)
+
                   if attempt < 3:
                       time.sleep(15)
 
           if data is None:
-              raise RuntimeError("OTCFeed indisponível: " + str(last_error))
+              raise RuntimeError(
+                  "OTCFeed indisponível: " + str(last_error)
+              )
 
           if not data.get("ok"):
-              raise RuntimeError("A API não confirmou os dados: " + str(data))
-
-          candles = [
-              c for c in data.get("candles", [])
-              if c.get("complete") is True
-              and all(
-                  isinstance(c.get(k), (int, float))
-                  and math.isfinite(c[k])
-                  for k in ("time", "open", "high", "low", "close")
+              raise RuntimeError(
+                  "A API não confirmou os dados: " + str(data)
               )
-          ]
+
+          candles = []
+
+          for c in data.get("candles", []):
+              try:
+                  valid = (
+                      c.get("complete") is True
+                      and all(
+                          isinstance(c.get(k), (int, float))
+                          and math.isfinite(c[k])
+                          for k in (
+                              "time", "open", "high", "low", "close"
+                          )
+                      )
+                      and c["high"] >= max(c["open"], c["close"])
+                      and c["low"] <= min(c["open"], c["close"])
+                      and c["high"] >= c["low"]
+                  )
+
+                  if valid:
+                      candles.append(c)
+
+              except (TypeError, ValueError):
+                  continue
 
           candles.sort(key=lambda c: c["time"])
+
+          # REMOVER VELAS DUPLICADAS
+          unique = {}
+
+          for candle in candles:
+              unique[int(candle["time"])] = candle
+
+          candles = [
+              unique[t] for t in sorted(unique)
+          ]
 
           print("Ativo:", SYMBOL)
           print("Velas fechadas:", len(candles))
 
-          now = datetime.datetime.now(datetime.timezone.utc)
+          now = datetime.datetime.now(
+              datetime.timezone.utc
+          )
 
           result = {
               "asset": "EUR/USD OTC",
@@ -108,7 +152,10 @@ jobs:
               "timeframe": "M1",
               "source": "OTCFeed",
               "delay_minutes": 15,
-              "warning": "Dados atrasados. Não utilizar como sinal em tempo real.",
+              "warning": (
+                  "Dados atrasados pelo menos 15 minutos. "
+                  "Não utilizar como sinal em tempo real."
+              ),
               "updated_at": now.isoformat(),
               "signal": "AGUARDAR",
               "reason": "Aguardando dados suficientes.",
@@ -119,138 +166,321 @@ jobs:
               "candles": candles[-60:]
           }
 
-          if len(candles) < 60:
-              result["reason"] = "Menos de 60 velas fechadas."
+          def ema(values, period):
+              alpha = 2 / (period + 1)
+              value = values[0]
+
+              for item in values[1:]:
+                  value = (
+                      item * alpha
+                      + value * (1 - alpha)
+                  )
+
+              return value
+
+          def calculate_rsi(values, period=14):
+              changes = [
+                  values[i] - values[i - 1]
+                  for i in range(1, len(values))
+              ]
+
+              recent = changes[-period:]
+
+              gains = [
+                  max(change, 0) for change in recent
+              ]
+
+              losses = [
+                  max(-change, 0) for change in recent
+              ]
+
+              avg_gain = sum(gains) / period
+              avg_loss = sum(losses) / period
+
+              if avg_loss == 0:
+                  return 100 if avg_gain > 0 else 50
+
+              rs = avg_gain / avg_loss
+
+              return 100 - (100 / (1 + rs))
+
+          def true_range(current, previous):
+              return max(
+                  current["high"] - current["low"],
+                  abs(current["high"] - previous["close"]),
+                  abs(current["low"] - previous["close"])
+              )
+
+          if len(candles) < MIN_CANDLES:
+
+              result["reason"] = (
+                  "Menos de 60 velas fechadas."
+              )
 
           else:
+
               recent = candles[-60:]
 
               continuous = all(
-                  recent[i]["time"] - recent[i - 1]["time"] == 60
+                  int(recent[i]["time"])
+                  - int(recent[i - 1]["time"]) == 60
                   for i in range(1, len(recent))
               )
 
               if not continuous:
-                  result["reason"] = "Existem intervalos sem velas. Análise suspensa."
+
+                  result["reason"] = (
+                      "Existem intervalos sem velas. "
+                      "Análise suspensa."
+                  )
 
               else:
-                  closes = [c["close"] for c in recent]
 
-                  def ema(values, period):
-                      alpha = 2 / (period + 1)
-                      value = values[0]
-                      for item in values[1:]:
-                          value = item * alpha + value * (1 - alpha)
-                      return value
-
-                  gains = []
-                  losses = []
-
-                  for i in range(len(closes) - 14, len(closes)):
-                      change = closes[i] - closes[i - 1]
-                      gains.append(max(change, 0))
-                      losses.append(max(-change, 0))
-
-                  avg_gain = sum(gains) / 14
-                  avg_loss = sum(losses) / 14
-
-                  if avg_loss == 0:
-                      rsi = 100 if avg_gain > 0 else 50
-                  else:
-                      rs = avg_gain / avg_loss
-                      rsi = 100 - (100 / (1 + rs))
+                  closes = [
+                      c["close"] for c in recent
+                  ]
 
                   ema9 = ema(closes[-40:], 9)
                   ema21 = ema(closes[-60:], 21)
+                  ema50 = ema(closes[-60:], 50)
+
+                  rsi = calculate_rsi(closes, 14)
+
+                  ranges = []
+
+                  for i in range(1, len(recent)):
+                      ranges.append(
+                          true_range(recent[i], recent[i - 1])
+                      )
+
+                  atr = sum(ranges[-14:]) / 14
+                  previous_atr = sum(ranges[-34:-14]) / 20
 
                   last = recent[-1]
                   previous = recent[-2]
 
-                  average_range = sum(
-                      c["high"] - c["low"]
-                      for c in recent[-11:-1]
-                  ) / 10
+                  candle_range = (
+                      last["high"] - last["low"]
+                  )
 
-                  candle_range = last["high"] - last["low"]
-                  candle_body = abs(last["close"] - last["open"])
+                  candle_body = abs(
+                      last["close"] - last["open"]
+                  )
 
-                  strong_movement = (
-                      candle_range > 0
-                      and candle_body >= average_range * 0.15
+                  body_ratio = (
+                      candle_body / atr if atr > 0 else 0
+                  )
+
+                  close_position = (
+                      (last["close"] - last["low"])
+                      / candle_range
+                      if candle_range > 0 else 0.5
+                  )
+
+                  volatility_ratio = (
+                      atr / previous_atr
+                      if previous_atr > 0 else 0
+                  )
+
+                  # TENDÊNCIA
+                  trend_up = (
+                      ema9 > ema21 > ema50
+                  )
+
+                  trend_down = (
+                      ema9 < ema21 < ema50
+                  )
+
+                  above_fast = (
+                      last["close"] > ema9
+                  )
+
+                  below_fast = (
+                      last["close"] < ema9
+                  )
+
+                  # DIREÇÃO DAS VELAS
+                  bullish = (
+                      last["close"] > last["open"]
+                  )
+
+                  bearish = (
+                      last["close"] < last["open"]
+                  )
+
+                  rising = (
+                      last["close"] > previous["close"]
+                  )
+
+                  falling = (
+                      last["close"] < previous["close"]
+                  )
+
+                  # CONSISTÊNCIA DAS ÚLTIMAS VELAS
+                  recent_closes = closes[-6:]
+
+                  rising_steps = sum(
+                      recent_closes[i] > recent_closes[i - 1]
+                      for i in range(1, len(recent_closes))
+                  )
+
+                  falling_steps = sum(
+                      recent_closes[i] < recent_closes[i - 1]
+                      for i in range(1, len(recent_closes))
+                  )
+
+                  # FILTRO DE VOLATILIDADE
+                  volatility_ok = (
+                      previous_atr > 0
+                      and 0.60 <= volatility_ratio <= 1.80
+                  )
+
+                  # DISTÂNCIA ENTRE AS MÉDIAS
+                  trend_strength = (
+                      abs(ema9 - ema21) / atr
+                      if atr > 0 else 0
                   )
 
                   strong_trend = (
-                      abs(ema9 - ema21) >= average_range * 0.08
+                      trend_strength >= 0.12
                   )
 
-                  bullish = last["close"] > last["open"]
-                  bearish = last["close"] < last["open"]
+                  # PONTUAÇÃO TÉCNICA
+                  call_score = 0
+                  put_score = 0
 
-                  score = 0
+                  if trend_up:
+                      call_score += 2
 
-                  if ema9 > ema21:
-                      score += 2
-                  elif ema9 < ema21:
-                      score -= 2
+                  if trend_down:
+                      put_score += 2
+
+                  if above_fast:
+                      call_score += 1
+
+                  if below_fast:
+                      put_score += 1
 
                   if bullish:
-                      score += 1
-                  elif bearish:
-                      score -= 1
+                      call_score += 1
 
-                  if last["close"] > previous["close"]:
-                      score += 1
-                  elif last["close"] < previous["close"]:
-                      score -= 1
+                  if bearish:
+                      put_score += 1
 
-                  if strong_movement:
-                      score += 1
+                  if rising:
+                      call_score += 1
 
-                  if 54 <= rsi <= 66:
-                      score += 2
-                  elif 34 <= rsi <= 46:
-                      score -= 2
+                  if falling:
+                      put_score += 1
 
-                  confidence = round(abs(score) / 7 * 100, 1)
+                  if 52 <= rsi <= 68:
+                      call_score += 2
 
+                  if 32 <= rsi <= 48:
+                      put_score += 2
+
+                  if body_ratio >= 0.35:
+                      if bullish:
+                          call_score += 1
+                      elif bearish:
+                          put_score += 1
+
+                  if close_position >= 0.70:
+                      call_score += 1
+
+                  if close_position <= 0.30:
+                      put_score += 1
+
+                  if rising_steps >= 4:
+                      call_score += 1
+
+                  if falling_steps >= 4:
+                      put_score += 1
+
+                  # FORÇA TÉCNICA EM PERCENTAGEM
+                  if call_score > put_score:
+                      score = call_score
+                      direction = "CALL"
+                  elif put_score > call_score:
+                      score = -put_score
+                      direction = "PUT"
+                  else:
+                      score = 0
+                      direction = "AGUARDAR"
+
+                  confidence = round(
+                      max(call_score, put_score) / 10 * 100,
+                      1
+                  )
+
+                  # CONFIRMAÇÃO FINAL
                   call_confirmed = (
-                      ema9 > ema21
+                      trend_up
                       and strong_trend
+                      and above_fast
                       and bullish
-                      and last["close"] > previous["close"]
-                      and strong_movement
-                      and 54 <= rsi <= 66
+                      and rising
+                      and 52 <= rsi <= 68
+                      and body_ratio >= 0.35
+                      and close_position >= 0.70
+                      and rising_steps >= 4
+                      and volatility_ok
+                      and call_score >= MIN_SCORE
                   )
 
                   put_confirmed = (
-                      ema9 < ema21
+                      trend_down
                       and strong_trend
+                      and below_fast
                       and bearish
-                      and last["close"] < previous["close"]
-                      and strong_movement
-                      and 34 <= rsi <= 46
+                      and falling
+                      and 32 <= rsi <= 48
+                      and body_ratio >= 0.35
+                      and close_position <= 0.30
+                      and falling_steps >= 4
+                      and volatility_ok
+                      and put_score >= MIN_SCORE
                   )
 
                   signal = "AGUARDAR"
 
                   if call_confirmed:
                       signal = "CALL"
+
                   elif put_confirmed:
                       signal = "PUT"
 
                   trend = (
-                      "alta" if ema9 > ema21
-                      else "baixa" if ema9 < ema21
-                      else "neutra"
+                      "alta" if trend_up
+                      else "baixa" if trend_down
+                      else "sem alinhamento"
                   )
 
                   reason = (
                       "Tendencia: " + trend
                       + " | RSI: " + str(round(rsi, 2))
-                      + " | Movimento: "
-                      + ("suficiente" if strong_movement else "fraco")
+                      + " | ATR: " + str(round(atr, 7))
+                      + " | Forca vela: "
+                      + str(round(body_ratio, 2))
+                      + " ATR"
+                      + " | Volatilidade: "
+                      + (
+                          "normal"
+                          if volatility_ok
+                          else "fora do intervalo"
+                      )
+                      + " | Pontuacao CALL: "
+                      + str(call_score)
+                      + "/10"
+                      + " | Pontuacao PUT: "
+                      + str(put_score)
+                      + "/10"
                       + " | Confirmacao: "
-                      + ("completa" if signal != "AGUARDAR" else "insuficiente")
+                      + (
+                          "completa"
+                          if signal != "AGUARDAR"
+                          else "insuficiente"
+                      )
                   )
 
                   result.update({
@@ -260,30 +490,51 @@ jobs:
                       "rsi": round(rsi, 2),
                       "score": score,
                       "confidence": confidence,
-                      "last_candle_time": int(last["time"]),
+                      "call_score": call_score,
+                      "put_score": put_score,
                       "ema9": ema9,
-                      "ema21": ema21
+                      "ema21": ema21,
+                      "ema50": ema50,
+                      "atr": atr,
+                      "body_ratio": round(body_ratio, 3),
+                      "close_position": round(
+                          close_position, 3
+                      ),
+                      "volatility_ratio": round(
+                          volatility_ratio, 3
+                      ),
+                      "last_candle_time": int(last["time"])
                   })
 
-          with open("otc-market.json", "w", encoding="utf-8") as f:
-              json.dump(result, f, ensure_ascii=False, indent=2)
+          # GUARDAR MERCADO
+          with open(
+              "otc-market.json", "w", encoding="utf-8"
+          ) as f:
+              json.dump(
+                  result, f, ensure_ascii=False, indent=2
+              )
 
           print("Sinal:", result["signal"])
           print("Preço:", result["price"])
           print("RSI:", result["rsi"])
           print("Pontuação:", result["score"])
-          print("Força:", result["confidence"], "%")
+          print("Força técnica:", result["confidence"], "%")
+          print("Motivo:", result["reason"])
 
-          # CARREGAR HISTORICO
+          # CARREGAR HISTÓRICO
           history_path = "otc-history.json"
           history = []
 
           if os.path.exists(history_path):
               try:
-                  with open(history_path, encoding="utf-8") as f:
+                  with open(
+                      history_path, encoding="utf-8"
+                  ) as f:
                       history = json.load(f)
+
                   if not isinstance(history, list):
                       history = []
+
               except Exception:
                   history = []
 
@@ -291,29 +542,39 @@ jobs:
               int(c["time"]): c for c in candles
           }
 
-          # AVALIAR APENAS CALL E PUT PENDENTES
+          # AVALIAR CALL E PUT
           for item in history:
+
               if (
                   item.get("sinal") in ("CALL", "PUT")
                   and item.get("resultado") == "PENDENTE"
               ):
+
                   next_candle = candles_by_time.get(
                       int(item.get("candle_time", 0)) + 60
                   )
 
                   if next_candle:
+
                       entry = float(item["preco"])
-                      exit_price = float(next_candle["close"])
+                      exit_price = float(
+                          next_candle["close"]
+                      )
+
                       direction = item["sinal"]
 
                       if exit_price == entry:
                           outcome = "EMPATE"
+
                       elif (
-                          direction == "CALL" and exit_price > entry
+                          direction == "CALL"
+                          and exit_price > entry
                       ) or (
-                          direction == "PUT" and exit_price < entry
+                          direction == "PUT"
+                          and exit_price < entry
                       ):
                           outcome = "ACERTO"
+
                       else:
                           outcome = "ERRO"
 
@@ -321,26 +582,29 @@ jobs:
                       item["resultado"] = outcome
                       item["avaliado_utc"] = now.isoformat()
 
-          # GUARDAR TODAS AS ANALISES: CALL, PUT E AGUARDAR
+          # GUARDAR UMA ANÁLISE POR VELA
           if result.get("last_candle_time") is not None:
-              signal = result["signal"]
 
-              signal_key = (
-                  str(result["last_candle_time"]) + "-" + signal
+              candle_time = int(
+                  result["last_candle_time"]
               )
 
               already_saved = any(
-                  item.get("signal_key") == signal_key
+                  int(item.get("candle_time", 0))
+                  == candle_time
                   for item in history
               )
 
               if not already_saved:
+
+                  signal = result["signal"]
+
                   history.append({
-                      "signal_key": signal_key,
+                      "signal_key": str(candle_time),
                       "data_utc": now.isoformat(),
-                      "candle_time": int(result["last_candle_time"]),
+                      "candle_time": candle_time,
                       "ativo": "EUR/USD OTC",
-                      "motor": "Motor OTC M1",
+                      "motor": "Motor OTC M1 PRO",
                       "sinal": signal,
                       "preco": result.get("price"),
                       "preco_saida": None,
@@ -351,44 +615,72 @@ jobs:
                       ),
                       "pontuacao": result.get("score"),
                       "forca": result.get("confidence"),
+                      "call_score": result.get("call_score"),
+                      "put_score": result.get("put_score"),
                       "rsi": result.get("rsi"),
+                      "atr": result.get("atr"),
                       "velas": len(result.get("candles", []))
                   })
 
-                  print("Nova análise guardada:", signal)
+                  print(
+                      "Nova análise guardada:", signal
+                  )
+
               else:
-                  print("Esta análise já existe no histórico.")
+                  print(
+                      "Esta vela já existe no histórico."
+                  )
+
           else:
-              print("Análise não guardada: não existe hora de vela válida.")
+              print(
+                  "Análise não guardada: hora de vela inválida."
+              )
 
-          history = history[-500:]
+          history = history[-HISTORY_LIMIT:]
 
-          with open(history_path, "w", encoding="utf-8") as f:
-              json.dump(history, f, ensure_ascii=False, indent=2)
+          with open(
+              history_path, "w", encoding="utf-8"
+          ) as f:
+              json.dump(
+                  history, f, ensure_ascii=False, indent=2
+              )
 
-          print("Histórico OTC:", len(history), "registos.")
+          print(
+              "Histórico OTC:",
+              len(history),
+              "registos."
+          )
 
           # TELEGRAM: APENAS CALL E PUT
           signal = result["signal"]
+
           token = os.environ.get("BOT_TOKEN")
           chat_id = os.environ.get("CHAT_ID")
 
-          if signal in ("CALL", "PUT") and token and chat_id:
+          if (
+              signal in ("CALL", "PUT")
+              and token
+              and chat_id
+          ):
+
               state_path = "telegram-state.json"
               old = {}
 
               if os.path.exists(state_path):
                   try:
-                      with open(state_path, encoding="utf-8") as f:
+                      with open(
+                          state_path, encoding="utf-8"
+                      ) as f:
                           old = json.load(f)
                   except Exception:
                       old = {}
 
-              signal_key = (
-                  str(result.get("last_candle_time")) + "-" + signal
+              signal_key = str(
+                  result.get("last_candle_time")
               )
 
               if old.get("lastKey") != signal_key:
+
                   message = (
                       "📊 GPT-6 POCKET SIGNALS PRO\n"
                       "Par: EUR/USD OTC — Pocket Option\n"
@@ -396,8 +688,10 @@ jobs:
                       "SINAL EXPERIMENTAL: " + signal + "\n"
                       "Preço: " + str(result["price"]) + "\n"
                       "RSI: " + str(result["rsi"]) + "\n"
-                      "Pontuação: " + str(result["score"]) + "\n"
-                      "Força: " + str(result["confidence"]) + "%\n"
+                      "Pontuação: " + str(result["score"]) + "/10\n"
+                      "Força técnica: "
+                      + str(result["confidence"]) + "%\n"
+                      "EMA 9/21/50 confirmadas\n"
                       "⚠️ Dados atrasados pelo menos 15 minutos.\n"
                       "⚠️ Não utilizar como entrada em tempo real."
                   )
@@ -408,27 +702,45 @@ jobs:
                   }).encode("utf-8")
 
                   telegram_request = urllib.request.Request(
-                      "https://api.telegram.org/bot" + token + "/sendMessage",
+                      "https://api.telegram.org/bot"
+                      + token + "/sendMessage",
                       data=payload,
-                      headers={"Content-Type": "application/json"}
+                      headers={
+                          "Content-Type": "application/json"
+                      }
                   )
 
-                  with urllib.request.urlopen(telegram_request, timeout=30) as response:
+                  with urllib.request.urlopen(
+                      telegram_request, timeout=30
+                  ) as response:
+
                       telegram_result = json.loads(
                           response.read().decode("utf-8")
                       )
 
                   if not telegram_result.get("ok"):
-                      raise RuntimeError("O Telegram não confirmou o envio.")
+                      raise RuntimeError(
+                          "O Telegram não confirmou o envio."
+                      )
 
-                  with open(state_path, "w", encoding="utf-8") as f:
-                      json.dump({"lastKey": signal_key}, f, indent=2)
+                  with open(
+                      state_path, "w", encoding="utf-8"
+                  ) as f:
+                      json.dump(
+                          {"lastKey": signal_key},
+                          f,
+                          indent=2
+                      )
 
                   print("Sinal enviado ao Telegram.")
+
               else:
                   print("Este sinal já foi enviado.")
+
           else:
-              print("Sem sinal CALL/PUT. Nenhuma mensagem enviada.")
+              print(
+                  "Sem sinal CALL/PUT. Nenhuma mensagem enviada."
+              )
 
           PY
 
@@ -444,6 +756,6 @@ jobs:
             git add telegram-state.json
           fi
 
-          git diff --cached --quiet || git commit -m "Atualizar histórico de análises OTC"
+          git diff --cached --quiet || git commit -m "Melhorar motor de sinais EURUSD OTC"
 
           git push
