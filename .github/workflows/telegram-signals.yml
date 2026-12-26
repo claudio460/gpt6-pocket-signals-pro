@@ -4,7 +4,7 @@ name: Telegram Signals OTC
 on:
   workflow_dispatch:
   schedule:
-    - cron: "7 * * * *"
+    - cron: "*/5 * * * *"
 
 permissions:
   contents: write
@@ -26,7 +26,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Analisar EUR/USD OTC e enviar sinal
+      - name: Analisar EUR/USD OTC, avaliar sinais e enviar Telegram
         env:
           OTCFEED_API_KEY: ${{ secrets.OTCFEED_API_KEY }}
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -43,9 +43,9 @@ jobs:
 
           BASE = "https://otcfeed.com"
           SYMBOL = "po.EURUSD_otc"
-
           MIN_CANDLES = 60
           MIN_SCORE = 5
+          EXPIRY_SECONDS = 60
 
           key = os.environ.get("OTCFEED_API_KEY")
           token = os.environ.get("BOT_TOKEN")
@@ -64,7 +64,6 @@ jobs:
           })
 
           url = BASE + "/v1/candles?" + params
-
           data = None
           last_error = None
 
@@ -160,8 +159,10 @@ jobs:
           def ema(values, period):
               alpha = 2 / (period + 1)
               value = values[0]
+
               for item in values[1:]:
                   value = item * alpha + value * (1 - alpha)
+
               return value
 
           def calculate_rsi(values, period=14):
@@ -191,7 +192,6 @@ jobs:
               )
 
           if len(candles) >= MIN_CANDLES:
-
               recent = candles[-60:]
 
               continuous = all(
@@ -201,7 +201,6 @@ jobs:
               )
 
               if continuous:
-
                   closes = [c["close"] for c in recent]
 
                   ema9 = ema(closes[-40:], 9)
@@ -380,6 +379,7 @@ jobs:
           print("PREÇO:", result["price"])
           print("MOTIVO:", result["reason"])
 
+          # Carregar histórico existente
           history_path = "otc-history.json"
           history = []
 
@@ -387,11 +387,73 @@ jobs:
               try:
                   with open(history_path, encoding="utf-8") as f:
                       history = json.load(f)
+
                   if not isinstance(history, list):
                       history = []
+
               except Exception:
                   history = []
 
+          # Avaliar sinais pendentes com expiração de 60 segundos
+          candles_by_time = {
+              int(c["time"]): c for c in candles
+          }
+
+          evaluated_count = 0
+
+          for item in history:
+              if item.get("sinal") not in ("CALL", "PUT"):
+                  continue
+
+              if item.get("resultado") != "PENDENTE":
+                  continue
+
+              try:
+                  entry_time = int(item["candle_time"])
+                  expiry_time = entry_time + EXPIRY_SECONDS
+
+                  expiry_candle = candles_by_time.get(expiry_time)
+
+                  if expiry_candle is None:
+                      continue
+
+                  entry_price = float(item["preco"])
+                  exit_price = float(expiry_candle["close"])
+
+                  if exit_price == entry_price:
+                      outcome = "EMPATE"
+
+                  elif item["sinal"] == "CALL":
+                      outcome = (
+                          "ACERTO" if exit_price > entry_price else "ERRO"
+                      )
+
+                  else:
+                      outcome = (
+                          "ACERTO" if exit_price < entry_price else "ERRO"
+                      )
+
+                  item["preco_saida"] = exit_price
+                  item["resultado"] = outcome
+                  item["expiracao_segundos"] = EXPIRY_SECONDS
+                  item["avaliado_em_utc"] = now.isoformat()
+
+                  evaluated_count += 1
+
+                  print(
+                      "SINAL AVALIADO:",
+                      item["sinal"],
+                      "Entrada:", entry_price,
+                      "Saída:", exit_price,
+                      "Resultado:", outcome
+                  )
+
+              except (KeyError, TypeError, ValueError):
+                  print("Erro ao avaliar sinal pendente:", item)
+
+          print("Sinais avaliados:", evaluated_count)
+
+          # Guardar novo sinal sem duplicar a mesma vela
           candle_time = result.get("last_candle_time")
 
           if candle_time is not None:
@@ -410,14 +472,22 @@ jobs:
                       "ativo": "EUR/USD OTC",
                       "sinal": signal,
                       "preco": result.get("price"),
+                      "preco_saida": None,
                       "resultado": (
                           "PENDENTE"
                           if signal in ("CALL", "PUT")
                           else "ANALISE"
                       ),
+                      "expiracao_segundos": (
+                          EXPIRY_SECONDS
+                          if signal in ("CALL", "PUT")
+                          else None
+                      ),
                       "pontuacao": result.get("score"),
                       "forca": result.get("confidence"),
-                      "rsi": result.get("rsi")
+                      "rsi": result.get("rsi"),
+                      "velas": len(result.get("candles", [])),
+                      "motor": "Motor OTC M1"
                   })
 
           history = history[-500:]
@@ -425,10 +495,10 @@ jobs:
           with open(history_path, "w", encoding="utf-8") as f:
               json.dump(history, f, ensure_ascii=False, indent=2)
 
+          # Enviar sinais CALL ou PUT para o Telegram
           signal = result["signal"]
 
           if signal in ("CALL", "PUT"):
-
               state_path = "telegram-state.json"
               old = {}
 
@@ -442,7 +512,6 @@ jobs:
               signal_key = str(result.get("last_candle_time"))
 
               if old.get("lastKey") != signal_key:
-
                   action = "COMPRAR" if signal == "CALL" else "VENDER"
 
                   message = (
@@ -450,13 +519,14 @@ jobs:
                       "Par: EUR/USD OTC\n"
                       "Plataforma: Pocket Option\n"
                       "Período: M1\n"
+                      "Expiração de avaliação: 60 segundos\n"
                       "🔔 SINAL: " + action + "\n"
                       "Preço: " + str(result["price"]) + "\n"
                       "RSI: " + str(result["rsi"]) + "\n"
                       "Pontuação: " + str(result["score"]) + "/10\n"
                       "Força técnica: " + str(result["confidence"]) + "%\n"
                       "⚠️ Dados atrasados pelo menos 15 minutos.\n"
-                      "Sinal experimental. Não é uma garantia de resultado."
+                      "Sinal experimental. Não garante resultados."
                   )
 
                   payload = json.dumps({
@@ -507,6 +577,6 @@ jobs:
             git add telegram-state.json
           fi
 
-          git diff --cached --quiet || git commit -m "Atualizar sinais EURUSD OTC"
+          git diff --cached --quiet || git commit -m "Atualizar sinais e resultados EURUSD OTC"
 
           git push
