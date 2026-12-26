@@ -81,8 +81,7 @@ jobs:
                   )
 
                   with urllib.request.urlopen(request, timeout=75) as response:
-                      raw_data = response.read().decode("utf-8")
-                      data = json.loads(raw_data)
+                      data = json.loads(response.read().decode("utf-8"))
 
                   if not isinstance(data, dict) or not data.get("ok"):
                       raise RuntimeError("Resposta inválida do OTCFeed.")
@@ -96,12 +95,11 @@ jobs:
                   print("Erro OTCFeed:", error)
 
                   if attempt < 4:
-                      print("A aguardar 20 segundos...")
                       time.sleep(20)
 
           if data is None:
               raise RuntimeError(
-                  "OTCFeed indisponível após 4 tentativas: " + str(last_error)
+                  "OTCFeed indisponível: " + str(last_error)
               )
 
           candles = []
@@ -223,9 +221,7 @@ jobs:
                   candle_range = last["high"] - last["low"]
                   candle_body = abs(last["close"] - last["open"])
 
-                  body_ratio = (
-                      candle_body / atr if atr > 0 else 0
-                  )
+                  body_ratio = candle_body / atr if atr > 0 else 0
 
                   close_position = (
                       (last["close"] - last["low"]) / candle_range
@@ -253,12 +249,6 @@ jobs:
                       and 0.45 <= volatility_ratio <= 2.20
                   )
 
-                  trend_strength = (
-                      abs(ema9 - ema21) / atr if atr > 0 else 0
-                  )
-
-                  strong_trend = trend_strength >= 0.08
-
                   call_score = 0
                   put_score = 0
 
@@ -282,10 +272,11 @@ jobs:
                   if falling:
                       put_score += 1
 
-                  if 48 <= rsi <= 72:
+                  # RSI atualizado
+                  if 42 <= rsi <= 68:
                       call_score += 2
 
-                  if 28 <= rsi <= 52:
+                  if 32 <= rsi <= 58:
                       put_score += 2
 
                   if body_ratio >= 0.20:
@@ -303,7 +294,7 @@ jobs:
                   call_confirmed = (
                       trend_up
                       and above_fast
-                      and 48 <= rsi <= 72
+                      and 42 <= rsi <= 68
                       and volatility_ok
                       and call_score >= MIN_SCORE
                       and call_score > put_score
@@ -313,7 +304,7 @@ jobs:
                   put_confirmed = (
                       trend_down
                       and below_fast
-                      and 28 <= rsi <= 52
+                      and 32 <= rsi <= 58
                       and volatility_ok
                       and put_score >= MIN_SCORE
                       and put_score > call_score
@@ -379,7 +370,6 @@ jobs:
           print("PREÇO:", result["price"])
           print("MOTIVO:", result["reason"])
 
-          # Carregar histórico existente
           history_path = "otc-history.json"
           history = []
 
@@ -394,7 +384,6 @@ jobs:
               except Exception:
                   history = []
 
-          # Avaliar sinais pendentes com expiração de 60 segundos
           candles_by_time = {
               int(c["time"]): c for c in candles
           }
@@ -422,12 +411,10 @@ jobs:
 
                   if exit_price == entry_price:
                       outcome = "EMPATE"
-
                   elif item["sinal"] == "CALL":
                       outcome = (
                           "ACERTO" if exit_price > entry_price else "ERRO"
                       )
-
                   else:
                       outcome = (
                           "ACERTO" if exit_price < entry_price else "ERRO"
@@ -453,7 +440,6 @@ jobs:
 
           print("Sinais avaliados:", evaluated_count)
 
-          # Guardar novo sinal sem duplicar a mesma vela
           candle_time = result.get("last_candle_time")
 
           if candle_time is not None:
@@ -495,7 +481,6 @@ jobs:
           with open(history_path, "w", encoding="utf-8") as f:
               json.dump(history, f, ensure_ascii=False, indent=2)
 
-          # Enviar sinais CALL ou PUT para o Telegram
           signal = result["signal"]
 
           if signal in ("CALL", "PUT"):
