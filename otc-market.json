@@ -5,7 +5,7 @@
   "source": "OTCFeed",
   "delay_minutes": 15,
   "warning": "Dados atrasados pelo menos 15 minutos.",
-  "updated_at": "2026-12-26T12:45:10.651630+00:00",
+  "updated_at": "2026-12-26T12:45:46.909061+00:00",
   "signal": "AGUARDAR",
   "reason": "Tendência: alta | RSI: 55.0 | CALL: 5/10 | PUT: 4/10",
   "price": 1.08752,
