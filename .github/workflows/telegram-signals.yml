@@ -76,16 +76,9 @@ jobs:
           for attempt in range(1, 4):
               try:
                   print("Tentativa OTCFeed:", attempt)
-
-                  with urllib.request.urlopen(
-                      request, timeout=60
-                  ) as response:
-                      data = json.loads(
-                          response.read().decode("utf-8")
-                      )
-
+                  with urllib.request.urlopen(request, timeout=60) as response:
+                      data = json.loads(response.read().decode("utf-8"))
                   break
-
               except Exception as error:
                   last_error = error
                   print("Erro OTCFeed:", error)
@@ -101,9 +94,7 @@ jobs:
 
           for c in data.get("candles", []):
               try:
-                  fields = (
-                      "time", "open", "high", "low", "close"
-                  )
+                  fields = ("time", "open", "high", "low", "close")
 
                   if not all(
                       isinstance(c.get(k), (int, float))
@@ -117,10 +108,8 @@ jobs:
 
                   if c["high"] < max(c["open"], c["close"]):
                       continue
-
                   if c["low"] > min(c["open"], c["close"]):
                       continue
-
                   if c["high"] < c["low"]:
                       continue
 
@@ -129,19 +118,12 @@ jobs:
               except (TypeError, ValueError):
                   continue
 
-          unique = {
-              int(c["time"]): c for c in candles
-          }
-
-          candles = [
-              unique[t] for t in sorted(unique)
-          ]
+          unique = {int(c["time"]): c for c in candles}
+          candles = [unique[t] for t in sorted(unique)]
 
           print("Velas fechadas:", len(candles))
 
-          now = datetime.datetime.now(
-              datetime.timezone.utc
-          )
+          now = datetime.datetime.now(datetime.timezone.utc)
 
           result = {
               "asset": "EUR/USD OTC",
@@ -163,12 +145,8 @@ jobs:
           def ema(values, period):
               alpha = 2 / (period + 1)
               value = values[0]
-
               for item in values[1:]:
-                  value = (
-                      item * alpha + value * (1 - alpha)
-                  )
-
+                  value = item * alpha + value * (1 - alpha)
               return value
 
           def calculate_rsi(values, period=14):
@@ -176,17 +154,9 @@ jobs:
                   values[i] - values[i - 1]
                   for i in range(1, len(values))
               ]
-
               recent = changes[-period:]
-
-              gains = [
-                  max(x, 0) for x in recent
-              ]
-
-              losses = [
-                  max(-x, 0) for x in recent
-              ]
-
+              gains = [max(x, 0) for x in recent]
+              losses = [max(-x, 0) for x in recent]
               avg_gain = sum(gains) / period
               avg_loss = sum(losses) / period
 
@@ -208,8 +178,8 @@ jobs:
               recent = candles[-60:]
 
               continuous = all(
-                  int(recent[i]["time"])
-                  - int(recent[i - 1]["time"]) == 60
+                  int(recent[i]["time"]) -
+                  int(recent[i - 1]["time"]) == 60
                   for i in range(1, len(recent))
               )
 
@@ -235,23 +205,19 @@ jobs:
                   previous = recent[-2]
 
                   candle_range = last["high"] - last["low"]
-                  candle_body = abs(
-                      last["close"] - last["open"]
-                  )
+                  candle_body = abs(last["close"] - last["open"])
 
                   body_ratio = (
                       candle_body / atr if atr > 0 else 0
                   )
 
                   close_position = (
-                      (last["close"] - last["low"])
-                      / candle_range
+                      (last["close"] - last["low"]) / candle_range
                       if candle_range > 0 else 0.5
                   )
 
                   volatility_ratio = (
-                      atr / previous_atr
-                      if previous_atr > 0 else 0
+                      atr / previous_atr if previous_atr > 0 else 0
                   )
 
                   trend_up = ema9 > ema21 > ema50
@@ -266,79 +232,54 @@ jobs:
                   rising = last["close"] > previous["close"]
                   falling = last["close"] < previous["close"]
 
-                  recent_closes = closes[-6:]
-
-                  rising_steps = sum(
-                      recent_closes[i] > recent_closes[i - 1]
-                      for i in range(1, 6)
-                  )
-
-                  falling_steps = sum(
-                      recent_closes[i] < recent_closes[i - 1]
-                      for i in range(1, 6)
-                  )
-
                   volatility_ok = (
                       previous_atr > 0
-                      and 0.60 <= volatility_ratio <= 1.80
+                      and 0.45 <= volatility_ratio <= 2.20
                   )
 
                   trend_strength = (
-                      abs(ema9 - ema21) / atr
-                      if atr > 0 else 0
+                      abs(ema9 - ema21) / atr if atr > 0 else 0
                   )
 
-                  strong_trend = trend_strength >= 0.12
+                  strong_trend = trend_strength >= 0.08
 
                   call_score = 0
                   put_score = 0
 
                   if trend_up:
                       call_score += 2
-
                   if trend_down:
                       put_score += 2
 
                   if above_fast:
                       call_score += 1
-
                   if below_fast:
                       put_score += 1
 
                   if bullish:
                       call_score += 1
-
                   if bearish:
                       put_score += 1
 
                   if rising:
                       call_score += 1
-
                   if falling:
                       put_score += 1
 
-                  if 52 <= rsi <= 68:
+                  if 50 <= rsi <= 70:
                       call_score += 2
-
-                  if 32 <= rsi <= 48:
+                  if 30 <= rsi <= 50:
                       put_score += 2
 
-                  if body_ratio >= 0.35:
+                  if body_ratio >= 0.20:
                       if bullish:
                           call_score += 1
                       elif bearish:
                           put_score += 1
 
-                  if close_position >= 0.70:
+                  if close_position >= 0.60:
                       call_score += 1
-
-                  if close_position <= 0.30:
-                      put_score += 1
-
-                  if rising_steps >= 4:
-                      call_score += 1
-
-                  if falling_steps >= 4:
+                  if close_position <= 0.40:
                       put_score += 1
 
                   call_confirmed = (
@@ -347,10 +288,7 @@ jobs:
                       and above_fast
                       and bullish
                       and rising
-                      and 52 <= rsi <= 68
-                      and body_ratio >= 0.35
-                      and close_position >= 0.70
-                      and rising_steps >= 4
+                      and 50 <= rsi <= 70
                       and volatility_ok
                       and call_score >= MIN_SCORE
                   )
@@ -361,10 +299,7 @@ jobs:
                       and below_fast
                       and bearish
                       and falling
-                      and 32 <= rsi <= 48
-                      and body_ratio >= 0.35
-                      and close_position <= 0.30
-                      and falling_steps >= 4
+                      and 30 <= rsi <= 50
                       and volatility_ok
                       and put_score >= MIN_SCORE
                   )
@@ -421,9 +356,7 @@ jobs:
                       "Existem intervalos sem velas. Análise suspensa."
                   )
 
-          with open(
-              "otc-market.json", "w", encoding="utf-8"
-          ) as f:
+          with open("otc-market.json", "w", encoding="utf-8") as f:
               json.dump(result, f, ensure_ascii=False, indent=2)
 
           print("SINAL:", result["signal"])
@@ -445,14 +378,12 @@ jobs:
           candle_time = result.get("last_candle_time")
 
           if candle_time is not None:
-
               already_saved = any(
                   int(item.get("candle_time", 0)) == int(candle_time)
                   for item in history
               )
 
               if not already_saved:
-
                   signal = result["signal"]
 
                   history.append({
@@ -474,12 +405,9 @@ jobs:
 
           history = history[-500:]
 
-          with open(
-              history_path, "w", encoding="utf-8"
-          ) as f:
+          with open(history_path, "w", encoding="utf-8") as f:
               json.dump(history, f, ensure_ascii=False, indent=2)
 
-          # ENVIAR APENAS COMPRAR OU VENDER
           signal = result["signal"]
 
           if signal in ("CALL", "PUT"):
@@ -498,9 +426,7 @@ jobs:
 
               if old.get("lastKey") != signal_key:
 
-                  action = (
-                      "COMPRAR" if signal == "CALL" else "VENDER"
-                  )
+                  action = "COMPRAR" if signal == "CALL" else "VENDER"
 
                   message = (
                       "📊 GPT-6 POCKET SIGNALS PRO\n"
@@ -511,8 +437,7 @@ jobs:
                       "Preço: " + str(result["price"]) + "\n"
                       "RSI: " + str(result["rsi"]) + "\n"
                       "Pontuação: " + str(result["score"]) + "/10\n"
-                      "Força técnica: "
-                      + str(result["confidence"]) + "%\n"
+                      "Força técnica: " + str(result["confidence"]) + "%\n"
                       "⚠️ Dados atrasados pelo menos 15 minutos.\n"
                       "Sinal experimental. Não é uma garantia de resultado."
                   )
@@ -523,12 +448,9 @@ jobs:
                   }).encode("utf-8")
 
                   telegram_request = urllib.request.Request(
-                      "https://api.telegram.org/bot"
-                      + token + "/sendMessage",
+                      "https://api.telegram.org/bot" + token + "/sendMessage",
                       data=payload,
-                      headers={
-                          "Content-Type": "application/json"
-                      }
+                      headers={"Content-Type": "application/json"}
                   )
 
                   with urllib.request.urlopen(
@@ -543,14 +465,8 @@ jobs:
                           "Telegram não confirmou o envio."
                       )
 
-                  with open(
-                      state_path, "w", encoding="utf-8"
-                  ) as f:
-                      json.dump(
-                          {"lastKey": signal_key},
-                          f,
-                          indent=2
-                      )
+                  with open(state_path, "w", encoding="utf-8") as f:
+                      json.dump({"lastKey": signal_key}, f, indent=2)
 
                   print("SINAL ENVIADO AO TELEGRAM:", action)
 
