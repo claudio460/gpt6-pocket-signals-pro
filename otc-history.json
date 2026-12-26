@@ -343,5 +343,17 @@
     "pontuacao": 6,
     "forca": 60.0,
     "rsi": 54.73
+  },
+  {
+    "signal_key": "1798295520",
+    "data_utc": "2026-12-26T14:33:19.699672+00:00",
+    "candle_time": 1798295520,
+    "ativo": "EUR/USD OTC",
+    "sinal": "AGUARDAR",
+    "preco": 1.08499,
+    "resultado": "ANALISE",
+    "pontuacao": 7,
+    "forca": 70.0,
+    "rsi": 72.33
   }
 ]
