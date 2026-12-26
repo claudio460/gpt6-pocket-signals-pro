@@ -220,8 +220,9 @@ jobs:
                       atr / previous_atr if previous_atr > 0 else 0
                   )
 
-                  trend_up = ema9 > ema21 > ema50
-                  trend_down = ema9 < ema21 < ema50
+                  # Tendência mais flexível
+                  trend_up = ema9 > ema21 and closes[-1] > ema21
+                  trend_down = ema9 < ema21 and closes[-1] < ema21
 
                   above_fast = last["close"] > ema9
                   below_fast = last["close"] < ema9
@@ -282,26 +283,25 @@ jobs:
                   if close_position <= 0.40:
                       put_score += 1
 
+                  # Confirmação menos restritiva
                   call_confirmed = (
                       trend_up
-                      and strong_trend
                       and above_fast
-                      and bullish
-                      and rising
-                      and 50 <= rsi <= 70
+                      and 50 <= rsi <= 72
                       and volatility_ok
                       and call_score >= MIN_SCORE
+                      and call_score > put_score
+                      and (bullish or close_position >= 0.60)
                   )
 
                   put_confirmed = (
                       trend_down
-                      and strong_trend
                       and below_fast
-                      and bearish
-                      and falling
-                      and 30 <= rsi <= 50
+                      and 28 <= rsi <= 50
                       and volatility_ok
                       and put_score >= MIN_SCORE
+                      and put_score > call_score
+                      and (bearish or close_position <= 0.40)
                   )
 
                   signal = "AGUARDAR"
