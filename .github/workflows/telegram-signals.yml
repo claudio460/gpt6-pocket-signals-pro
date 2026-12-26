@@ -63,33 +63,47 @@ jobs:
               "limit": 100
           })
 
-          request = urllib.request.Request(
-              BASE + "/v1/candles?" + params,
-              headers={
-                  "Authorization": "Bearer " + key,
-                  "Accept": "application/json"
-              }
-          )
+          url = BASE + "/v1/candles?" + params
 
           data = None
           last_error = None
 
-          for attempt in range(1, 4):
+          for attempt in range(1, 5):
               try:
                   print("Tentativa OTCFeed:", attempt)
-                  with urllib.request.urlopen(request, timeout=60) as response:
-                      data = json.loads(response.read().decode("utf-8"))
+
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "Authorization": "Bearer " + key,
+                          "Accept": "application/json",
+                          "User-Agent": "GPT6-Pocket-Signals/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(request, timeout=75) as response:
+                      raw_data = response.read().decode("utf-8")
+                      data = json.loads(raw_data)
+
+                  if not isinstance(data, dict) or not data.get("ok"):
+                      raise RuntimeError("Resposta inválida do OTCFeed.")
+
+                  print("OTCFeed ligado com sucesso.")
                   break
+
               except Exception as error:
                   last_error = error
+                  data = None
                   print("Erro OTCFeed:", error)
-                  time.sleep(15)
+
+                  if attempt < 4:
+                      print("A aguardar 20 segundos...")
+                      time.sleep(20)
 
           if data is None:
-              raise RuntimeError(str(last_error))
-
-          if not data.get("ok"):
-              raise RuntimeError("OTCFeed não confirmou os dados.")
+              raise RuntimeError(
+                  "OTCFeed indisponível após 4 tentativas: " + str(last_error)
+              )
 
           candles = []
 
@@ -269,7 +283,6 @@ jobs:
                   if falling:
                       put_score += 1
 
-                  # RSI atualizado
                   if 48 <= rsi <= 72:
                       call_score += 2
 
@@ -288,7 +301,6 @@ jobs:
                   if close_position <= 0.40:
                       put_score += 1
 
-                  # Confirmação CALL
                   call_confirmed = (
                       trend_up
                       and above_fast
@@ -299,7 +311,6 @@ jobs:
                       and (bullish or close_position >= 0.60)
                   )
 
-                  # Confirmação PUT
                   put_confirmed = (
                       trend_down
                       and below_fast
