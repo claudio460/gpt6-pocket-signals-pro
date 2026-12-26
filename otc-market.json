@@ -5,46 +5,14 @@
   "source": "OTCFeed",
   "delay_minutes": 15,
   "warning": "Dados atrasados pelo menos 15 minutos.",
-  "updated_at": "2026-12-26T14:44:41.662777+00:00",
+  "updated_at": "2026-12-26T14:48:54.603201+00:00",
   "signal": "AGUARDAR",
-  "reason": "Tendência: baixa | RSI: 54.09 | CALL: 2/10 | PUT: 5/10",
-  "price": 1.08399,
-  "rsi": 54.09,
+  "reason": "Tendência: baixa | RSI: 34.17 | CALL: 3/10 | PUT: 5/10",
+  "price": 1.08438,
+  "rsi": 34.17,
   "score": 5,
   "confidence": 50.0,
   "candles": [
-    {
-      "time": 1798292640,
-      "open": 1.08613,
-      "high": 1.08656,
-      "low": 1.08611,
-      "close": 1.08645,
-      "complete": true
-    },
-    {
-      "time": 1798292700,
-      "open": 1.08644,
-      "high": 1.08645,
-      "low": 1.08615,
-      "close": 1.08631,
-      "complete": true
-    },
-    {
-      "time": 1798292760,
-      "open": 1.08632,
-      "high": 1.08664,
-      "low": 1.0861,
-      "close": 1.08621,
-      "complete": true
-    },
-    {
-      "time": 1798292820,
-      "open": 1.08623,
-      "high": 1.08624,
-      "low": 1.08581,
-      "close": 1.08585,
-      "complete": true
-    },
     {
       "time": 1798292880,
       "open": 1.08585,
@@ -492,16 +460,48 @@
       "low": 1.08388,
       "close": 1.08399,
       "complete": true
+    },
+    {
+      "time": 1798296240,
+      "open": 1.08385,
+      "high": 1.08411,
+      "low": 1.08384,
+      "close": 1.08403,
+      "complete": true
+    },
+    {
+      "time": 1798296300,
+      "open": 1.08409,
+      "high": 1.08444,
+      "low": 1.08402,
+      "close": 1.0844,
+      "complete": true
+    },
+    {
+      "time": 1798296360,
+      "open": 1.0844,
+      "high": 1.08447,
+      "low": 1.08419,
+      "close": 1.08439,
+      "complete": true
+    },
+    {
+      "time": 1798296420,
+      "open": 1.08434,
+      "high": 1.08449,
+      "low": 1.0842,
+      "close": 1.08438,
+      "complete": true
     }
   ],
-  "call_score": 2,
+  "call_score": 3,
   "put_score": 5,
-  "ema9": 1.084435931194294,
-  "ema21": 1.084438344433466,
-  "ema50": 1.084609715131734,
-  "atr": 0.0003707142857143194,
-  "body_ratio": 0.108,
-  "close_position": 0.524,
-  "volatility_ratio": 1.086,
-  "last_candle_time": 1798296180
+  "ema9": 1.084371231118595,
+  "ema21": 1.0843963520068176,
+  "ema50": 1.0845073256710542,
+  "atr": 0.00033500000000003763,
+  "body_ratio": 0.119,
+  "close_position": 0.621,
+  "volatility_ratio": 0.898,
+  "last_candle_time": 1798296420
 }
