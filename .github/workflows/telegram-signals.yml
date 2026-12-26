@@ -44,7 +44,7 @@ jobs:
           BASE = "https://otcfeed.com"
           SYMBOL = "po.EURUSD_otc"
           MIN_CANDLES = 60
-          MIN_SCORE = 7
+          MIN_SCORE = 6
 
           key = os.environ.get("OTCFEED_API_KEY")
           token = os.environ.get("BOT_TOKEN")
