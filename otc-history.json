@@ -387,9 +387,28 @@
     "ativo": "EUR/USD OTC",
     "sinal": "PUT",
     "preco": 1.08395,
-    "resultado": "PENDENTE",
+    "resultado": "ERRO",
     "pontuacao": 9,
     "forca": 90.0,
-    "rsi": 45.66
+    "rsi": 45.66,
+    "preco_saida": 1.08408,
+    "expiracao_segundos": 60,
+    "avaliado_em_utc": "2026-12-26T15:24:32.430911+00:00"
+  },
+  {
+    "signal_key": "1798298580",
+    "data_utc": "2026-12-26T15:24:32.430911+00:00",
+    "candle_time": 1798298580,
+    "ativo": "EUR/USD OTC",
+    "sinal": "AGUARDAR",
+    "preco": 1.08311,
+    "preco_saida": null,
+    "resultado": "ANALISE",
+    "expiracao_segundos": null,
+    "pontuacao": 7,
+    "forca": 70.0,
+    "rsi": 24.34,
+    "velas": 60,
+    "motor": "Motor OTC M1"
   }
 ]
