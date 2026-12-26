@@ -43,8 +43,9 @@ jobs:
 
           BASE = "https://otcfeed.com"
           SYMBOL = "po.EURUSD_otc"
+
           MIN_CANDLES = 60
-          MIN_SCORE = 6
+          MIN_SCORE = 5
 
           key = os.environ.get("OTCFEED_API_KEY")
           token = os.environ.get("BOT_TOKEN")
@@ -154,9 +155,11 @@ jobs:
                   values[i] - values[i - 1]
                   for i in range(1, len(values))
               ]
+
               recent = changes[-period:]
               gains = [max(x, 0) for x in recent]
               losses = [max(-x, 0) for x in recent]
+
               avg_gain = sum(gains) / period
               avg_loss = sum(losses) / period
 
@@ -220,7 +223,6 @@ jobs:
                       atr / previous_atr if previous_atr > 0 else 0
                   )
 
-                  # Tendência mais flexível
                   trend_up = ema9 > ema21 and closes[-1] > ema21
                   trend_down = ema9 < ema21 and closes[-1] < ema21
 
@@ -267,9 +269,11 @@ jobs:
                   if falling:
                       put_score += 1
 
-                  if 50 <= rsi <= 70:
+                  # RSI atualizado
+                  if 48 <= rsi <= 72:
                       call_score += 2
-                  if 30 <= rsi <= 50:
+
+                  if 28 <= rsi <= 52:
                       put_score += 2
 
                   if body_ratio >= 0.20:
@@ -280,24 +284,26 @@ jobs:
 
                   if close_position >= 0.60:
                       call_score += 1
+
                   if close_position <= 0.40:
                       put_score += 1
 
-                  # Confirmação menos restritiva
+                  # Confirmação CALL
                   call_confirmed = (
                       trend_up
                       and above_fast
-                      and 50 <= rsi <= 72
+                      and 48 <= rsi <= 72
                       and volatility_ok
                       and call_score >= MIN_SCORE
                       and call_score > put_score
                       and (bullish or close_position >= 0.60)
                   )
 
+                  # Confirmação PUT
                   put_confirmed = (
                       trend_down
                       and below_fast
-                      and 28 <= rsi <= 50
+                      and 28 <= rsi <= 52
                       and volatility_ok
                       and put_score >= MIN_SCORE
                       and put_score > call_score
