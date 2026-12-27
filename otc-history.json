@@ -1129,5 +1129,21 @@
     "rsi": 69.81,
     "velas": 60,
     "motor": "Motor OTC M1"
+  },
+  {
+    "signal_key": "1798390380",
+    "data_utc": "2026-12-27T16:54:47.503140+00:00",
+    "candle_time": 1798390380,
+    "ativo": "EUR/USD OTC",
+    "sinal": "AGUARDAR",
+    "preco": 1.09494,
+    "preco_saida": null,
+    "resultado": "ANALISE",
+    "expiracao_segundos": null,
+    "pontuacao": 7,
+    "forca": 70.0,
+    "rsi": 58.01,
+    "velas": 60,
+    "motor": "Motor OTC M1"
   }
 ]
