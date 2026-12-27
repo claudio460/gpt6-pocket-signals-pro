@@ -5,70 +5,14 @@
   "source": "OTCFeed",
   "delay_minutes": 15,
   "warning": "Dados atrasados pelo menos 15 minutos.",
-  "updated_at": "2026-12-27T14:20:00.503303+00:00",
+  "updated_at": "2026-12-27T14:26:52.274548+00:00",
   "signal": "AGUARDAR",
-  "reason": "Tendência: sem alinhamento | RSI: 46.09 | CALL: 7/10 | PUT: 2/10",
-  "price": 1.09276,
-  "rsi": 46.09,
+  "reason": "Tendência: alta | RSI: 69.6 | CALL: 7/10 | PUT: 0/10",
+  "price": 1.09355,
+  "rsi": 69.6,
   "score": 7,
   "confidence": 70.0,
   "candles": [
-    {
-      "time": 1798377540,
-      "open": 1.09167,
-      "high": 1.09172,
-      "low": 1.0915,
-      "close": 1.09162,
-      "complete": true
-    },
-    {
-      "time": 1798377600,
-      "open": 1.09161,
-      "high": 1.09186,
-      "low": 1.09161,
-      "close": 1.09171,
-      "complete": true
-    },
-    {
-      "time": 1798377660,
-      "open": 1.09173,
-      "high": 1.09205,
-      "low": 1.09171,
-      "close": 1.09186,
-      "complete": true
-    },
-    {
-      "time": 1798377720,
-      "open": 1.09183,
-      "high": 1.09199,
-      "low": 1.09168,
-      "close": 1.09174,
-      "complete": true
-    },
-    {
-      "time": 1798377780,
-      "open": 1.09176,
-      "high": 1.09207,
-      "low": 1.09159,
-      "close": 1.09204,
-      "complete": true
-    },
-    {
-      "time": 1798377840,
-      "open": 1.09203,
-      "high": 1.0923,
-      "low": 1.09199,
-      "close": 1.09215,
-      "complete": true
-    },
-    {
-      "time": 1798377900,
-      "open": 1.09214,
-      "high": 1.0924,
-      "low": 1.0921,
-      "close": 1.09231,
-      "complete": true
-    },
     {
       "time": 1798377960,
       "open": 1.09234,
@@ -492,16 +436,72 @@
       "low": 1.09251,
       "close": 1.09276,
       "complete": true
+    },
+    {
+      "time": 1798381140,
+      "open": 1.09276,
+      "high": 1.09288,
+      "low": 1.0925,
+      "close": 1.09276,
+      "complete": true
+    },
+    {
+      "time": 1798381200,
+      "open": 1.09277,
+      "high": 1.0929,
+      "low": 1.09255,
+      "close": 1.09272,
+      "complete": true
+    },
+    {
+      "time": 1798381260,
+      "open": 1.09271,
+      "high": 1.09285,
+      "low": 1.09257,
+      "close": 1.0926,
+      "complete": true
+    },
+    {
+      "time": 1798381320,
+      "open": 1.09263,
+      "high": 1.09308,
+      "low": 1.09261,
+      "close": 1.09291,
+      "complete": true
+    },
+    {
+      "time": 1798381380,
+      "open": 1.09293,
+      "high": 1.09337,
+      "low": 1.09293,
+      "close": 1.09329,
+      "complete": true
+    },
+    {
+      "time": 1798381440,
+      "open": 1.09327,
+      "high": 1.09347,
+      "low": 1.09312,
+      "close": 1.09345,
+      "complete": true
+    },
+    {
+      "time": 1798381500,
+      "open": 1.09342,
+      "high": 1.09369,
+      "low": 1.09323,
+      "close": 1.09355,
+      "complete": true
     }
   ],
   "call_score": 7,
-  "put_score": 2,
-  "ema9": 1.092680915289244,
-  "ema21": 1.0927451947795455,
-  "ema50": 1.0926891997690897,
-  "atr": 0.00037285714285712715,
-  "body_ratio": 0.617,
-  "close_position": 0.658,
-  "volatility_ratio": 1.024,
-  "last_candle_time": 1798381080
+  "put_score": 0,
+  "ema9": 1.093079302939065,
+  "ema21": 1.0929215932825878,
+  "ema50": 1.0928576648867594,
+  "atr": 0.00039357142857143756,
+  "body_ratio": 0.33,
+  "close_position": 0.696,
+  "volatility_ratio": 1.096,
+  "last_candle_time": 1798381500
 }
