@@ -760,13 +760,14 @@
     "ativo": "EUR/USD OTC",
     "sinal": "PUT",
     "preco": 1.09028,
-    "preco_saida": null,
-    "resultado": "PENDENTE",
+    "preco_saida": 1.08996,
+    "resultado": "ACERTO",
     "expiracao_segundos": 60,
     "pontuacao": 7,
     "forca": 70.0,
     "rsi": 42.82,
     "velas": 60,
-    "motor": "Motor OTC M1"
+    "motor": "Motor OTC M1",
+    "avaliado_em_utc": "2026-12-27T03:10:50.662014+00:00"
   }
 ]
