@@ -1,4 +1,3 @@
-
 name: Telegram Signals OTC
 
 on:
@@ -272,7 +271,6 @@ jobs:
                   if falling:
                       put_score += 1
 
-                  # RSI atualizado
                   if 42 <= rsi <= 68:
                       call_score += 2
 
@@ -293,7 +291,6 @@ jobs:
 
                   call_confirmed = (
                       trend_up
-                      and above_fast
                       and 42 <= rsi <= 68
                       and volatility_ok
                       and call_score >= MIN_SCORE
@@ -303,7 +300,6 @@ jobs:
 
                   put_confirmed = (
                       trend_down
-                      and below_fast
                       and 32 <= rsi <= 58
                       and volatility_ok
                       and put_score >= MIN_SCORE
