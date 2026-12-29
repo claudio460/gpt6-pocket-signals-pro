@@ -1940,13 +1940,14 @@
     "ativo": "EUR/USD OTC",
     "sinal": "CALL",
     "preco": 1.06709,
-    "preco_saida": null,
-    "resultado": "PENDENTE",
+    "preco_saida": 1.06723,
+    "resultado": "ACERTO",
     "expiracao_segundos": 60,
     "pontuacao": 8,
     "forca": 80.0,
     "rsi": 51.11,
     "velas": 60,
-    "motor": "Motor OTC M1"
+    "motor": "Motor OTC M1",
+    "avaliado_em_utc": "2026-12-29T15:12:51.067138+00:00"
   }
 ]
