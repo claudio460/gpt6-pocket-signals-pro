@@ -124,5 +124,31 @@
     "mercado": "aberto",
     "nota": "Regra experimental; não é previsão nem recomendação.",
     "resultado": "NAO_AVALIADO"
+  },
+  {
+    "data_utc": "2026-12-30T03:52:43.710108+00:00",
+    "motor": "Motor atual",
+    "ativo": "EUR/USD Forex",
+    "preco": 1.062165,
+    "sinal": "AGUARDAR",
+    "pontuacao": 2,
+    "rsi": 48.15,
+    "velas": 60,
+    "mercado": "aberto",
+    "nota": "Resultado experimental; não é recomendação.",
+    "resultado": "NAO_AVALIADO"
+  },
+  {
+    "data_utc": "2026-12-30T03:52:43.710108+00:00",
+    "motor": "Motor experimental PUT 03h",
+    "ativo": "EUR/USD Forex",
+    "preco": 1.062165,
+    "sinal": "AGUARDAR",
+    "pontuacao": -4,
+    "rsi": 48.15,
+    "velas": 60,
+    "mercado": "aberto",
+    "nota": "Regra experimental; não é previsão nem recomendação.",
+    "resultado": "NAO_AVALIADO"
   }
 ]
