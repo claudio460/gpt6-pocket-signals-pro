@@ -3202,5 +3202,21 @@
     "rsi": 75.0,
     "velas": 60,
     "motor": "Motor OTC M1"
+  },
+  {
+    "signal_key": "1798791300",
+    "data_utc": "2027-01-01T08:16:01.436318+00:00",
+    "candle_time": 1798791300,
+    "ativo": "EUR/USD OTC",
+    "sinal": "AGUARDAR",
+    "preco": 1.05432,
+    "preco_saida": null,
+    "resultado": "ANALISE",
+    "expiracao_segundos": null,
+    "pontuacao": 7,
+    "forca": 70.0,
+    "rsi": 52.76,
+    "velas": 60,
+    "motor": "Motor OTC M1"
   }
 ]
